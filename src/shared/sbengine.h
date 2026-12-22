@@ -172,3 +172,5 @@ namespace game
     extern void lifeleave();
     extern void untickedframe();
 }
+
+#include "sbui.h"

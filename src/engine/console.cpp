@@ -657,6 +657,7 @@ bool consolekey(int code, bool isdown)
 
 void processtextinput(const char *str, int len)
 {
+    if(sbuitextinput(str, len)) return;
     if(!g3d_input(str, len))
         consoleinput(str, len);
 }
@@ -670,7 +671,7 @@ void processkey(int code, bool isdown, int modstate)
     }
     keym *haskey = keyms.access(code);
     if(haskey && haskey->pressed) execbind(*haskey, isdown); // allow pressed keys to release
-    else if(!g3d_key(code, isdown)) // 3D GUI mouse button intercept   
+    else if(!sbuikey(code, isdown, haskey ? haskey->actions[keym::ACTION_DEFAULT] : NULL) && !g3d_key(code, isdown)) // 3D GUI mouse button intercept   
     {
         if(!consolekey(code, isdown))
         {

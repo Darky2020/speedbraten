@@ -15,6 +15,7 @@ engine/menubg.h
 engine/nullgl.cpp
 engine/nullsdl.cpp
 engine/huddraw.cpp
+engine/sbui.cpp
 engine/simloop.cpp
 engine/sysinfo.cpp
 engine/varstate.h
@@ -26,6 +27,7 @@ fpsgame/flagboards.cpp
 fpsgame/ghost.cpp
 fpsgame/hub.cpp
 fpsgame/hudedit.cpp
+fpsgame/hubview.cpp
 fpsgame/inputdisplay.cpp
 fpsgame/inputs.cpp
 fpsgame/inputs.h
@@ -53,6 +55,7 @@ shared/noisetest.cpp
 shared/noisevectors.h
 shared/sbcompat.h
 shared/sbengine.h
+shared/sbui.h
 shared/stb_image.h
 shared/witnessproto.h
 

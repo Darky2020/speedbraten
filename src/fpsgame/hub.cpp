@@ -2158,6 +2158,39 @@ namespace game
         else if(!strcmp(field, "following")) { hublobby *l = findlobby(p->lobby); result(l && l->host != p->id ? playername(l->host) : ""); }
         else result("");
     });
+    void hubcardlist(vector<hubcardinfo> &out)
+    {
+        hublobby *mine = memberlobby();
+        bool watching = spectatingname()[0] != '\0';
+        loopv(hubplayers) if(hubplayers[i].name[0])
+        {
+            hubplayer *p = &hubplayers[i];
+            hublobby *l = findlobby(p->lobby);
+            hubcardinfo &c = out.add();
+            c.id = p->id;
+            c.name = p->name;
+            c.map = p->map;
+            c.kind = p->kind;
+            c.mode = server::modename(p->mode, "");
+            c.server = p->server;
+            c.following = l && l->host != p->id ? playername(l->host) : "";
+            c.lobbysize = l ? l->members.length() : 0;
+            c.me = p->id == hubmyid;
+            c.inmylobby = mine && l == mine && !c.me;
+            c.playing = p->state != HUBSTATE_MENU;
+            c.away = p->away;
+            c.running = p->running;
+            c.ms = p->ms;
+            if(c.me && !spectating()) c.ms = runtimerticks(c.running)*SIMTICK;
+            else if(c.running) c.ms += totalmillis - p->statat;
+            c.best = p->best;
+            c.pb = p->pb;
+            c.canplayalong = p->lobby && !c.me && (!mine || p->lobby != mine->id || watching);
+            c.canspectate = c.playing && !c.me;
+        }
+    }
+    bool hubconnected() { return hubhost[0] && hubstate() == WITNESS_OPEN; }
+
     ICOMMAND(hublobbies, "", (),
     {
         vector<char> buf;

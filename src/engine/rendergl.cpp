@@ -2205,10 +2205,12 @@ void gl_drawhud()
 {
     g3d_render();
 
+    bool sbuiscreen = sbui::openscreenname() != NULL, hudhidden = hidehud || sbuiscreen;
+
     int w = screenw, h = screenh;
     if(forceaspect) w = int(ceil(h*forceaspect));
 
-    if(editmode && !hidehud && !mainmenu)
+    if(editmode && !hudhidden && !mainmenu)
     {
         glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_FALSE);
@@ -2220,7 +2222,7 @@ void gl_drawhud()
         glDepthMask(GL_TRUE);
         glDisable(GL_DEPTH_TEST);
     }
-    else if(practicevisualizers && !hidehud && !mainmenu)
+    else if(practicevisualizers && !hudhidden && !mainmenu)
     {
         glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_FALSE);
@@ -2275,7 +2277,7 @@ void gl_drawhud()
 
     int conw = int(w/conscale), conh = int(h/conscale), abovehud = conh - FONTH, limitgui = abovehud;
     bool gamehud = false;
-    if(!hidehud && !mainmenu)
+    if(!hudhidden && !mainmenu)
     {
         if(!hidestats)
         {
@@ -2413,7 +2415,7 @@ void gl_drawhud()
     glDisable(GL_BLEND);
 
     g3d_limitscale((2*limitgui - conh) / float(conh));
-    g3d_render2d();
+    if(!sbuiscreen) g3d_render2d();
 
     glEnable(GL_BLEND);
 
@@ -2425,7 +2427,7 @@ void gl_drawhud()
     flushhudmatrix();
     int commandheight = rendercommand(FONTH/2, abovehud - FONTH/2, conw-FONTH);
     abovehud -= max(fullconsole ? FONTH : 0, commandheight);
-    if(!hidehud || fullconsole) renderconsole(conw, conh, abovehud - FONTH/2);
+    if(!hudhidden || fullconsole) renderconsole(conw, conh, abovehud - FONTH/2);
     pophudmatrix();
 
     if(gamehud)
@@ -2434,7 +2436,8 @@ void gl_drawhud()
         game::runhud(w, h);
     }
 
-    drawcrosshair(w, h);
+    if(!sbuiscreen) drawcrosshair(w, h);
+    sbuirender(w, h);
 
     glDisable(GL_BLEND);
 }

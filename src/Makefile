@@ -143,6 +143,7 @@ CLIENT_OBJS= \
 	engine/worldio.o \
 	engine/sysinfo.o \
 	engine/huddraw.o \
+	engine/sbui.o \
 	fpsgame/ai.o \
 	fpsgame/client.o \
 	fpsgame/entities.o \
@@ -170,6 +171,7 @@ CLIENT_OBJS= \
 	fpsgame/replayio.o \
 	fpsgame/tells.o \
 	fpsgame/hudedit.o \
+	fpsgame/hubview.o \
 	fpsgame/flagboards.o \
 	fpsgame/inputdisplay.o \
 	fpsgame/practice.o

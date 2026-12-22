@@ -142,6 +142,8 @@ vec menuinfrontofplayer()
     return dir;
 }
 
+bool menushown() { return guistack.length() > 0; }
+
 void popgui()
 {
     menu *m = guistack.pop();

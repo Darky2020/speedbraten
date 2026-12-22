@@ -343,7 +343,21 @@
          }
          char *&action = k.actions[state][0] ? k.actions[state] : k.actions[keym::ACTION_DEFAULT];
          keyaction = action;
-@@ -561,6 +615,7 @@
+@@ -543,6 +597,7 @@
+ 
+ void processtextinput(const char *str, int len)
+ {
++    if(sbuitextinput(str, len)) return;
+     if(!g3d_input(str, len))
+         consoleinput(str, len);
+ }
+@@ -556,11 +611,12 @@
+     }
+     keym *haskey = keyms.access(code);
+     if(haskey && haskey->pressed) execbind(*haskey, isdown); // allow pressed keys to release
+-    else if(!g3d_key(code, isdown)) // 3D GUI mouse button intercept   
++    else if(!sbuikey(code, isdown, haskey ? haskey->actions[keym::ACTION_DEFAULT] : NULL) && !g3d_key(code, isdown)) // 3D GUI mouse button intercept   
+     {
          if(!consolekey(code, isdown))
          {
              if(modstate&KMOD_GUI) return;
@@ -351,7 +365,7 @@
              if(haskey) execbind(*haskey, isdown);
          }
      }
-@@ -582,10 +637,11 @@
+@@ -582,10 +638,11 @@
          loopv(binds)
          {
              keym &km = *binds[i];
@@ -366,7 +380,7 @@
              }
          }
      }
-@@ -611,6 +667,8 @@
+@@ -611,6 +668,8 @@
          dir[--dirlen] = '\0';
  }
  
@@ -375,7 +389,7 @@
  struct filesval
  {
      int type;
-@@ -638,7 +696,11 @@
+@@ -638,7 +697,11 @@
              cleanfilesdir(buf);
              listfiles(buf, ext, files);
          }
@@ -774,7 +788,7 @@
                      int dx = event.motion.xrel, dy = event.motion.yrel;
                      checkmousemotion(dx, dy);
 -                    if(!g3d_movecursor(dx, dy)) mousemove(dx, dy);
-+                    if(!g3d_movecursor(dx, dy) && !game::hudeditmove(dx, dy)) mousemove(dx, dy);
++                    if(!sbuimovecursor(dx, dy) && !g3d_movecursor(dx, dy) && !game::hudeditmove(dx, dy)) mousemove(dx, dy);
                      mousemoved = true;
                  }
                  else if(shouldgrab) inputgrab(grabinput = true);
@@ -1221,12 +1235,10 @@
      ~delayedupdate() { if(type == STRING || type == ACTION) DELETEA(val.s); }
  
      void schedule(const char *s) { type = ACTION; val.s = newstring(s); }
-@@ -105,7 +106,22 @@
-             case ID_FVAR: setfvarchecked(id, getfloat()); break;
-             case ID_SVAR: setsvarchecked(id, getstring()); break;
+@@ -107,6 +108,21 @@
              case ID_ALIAS: alias(id->name, getstring()); break;
-+        }
-+    }
+         }
+     }
 +
 +    // the same update as cubescript, so it can be recorded and run later
 +    void command(vector<char> &buf) const
@@ -1239,12 +1251,22 @@
 +            case ID_FVAR: { const char *v = floatstr(getfloat()); buf.put(id->name, strlen(id->name)); buf.add(' '); buf.put(v, strlen(v)); break; }
 +            case ID_SVAR: { const char *v = escapestring(getstring()); buf.put(id->name, strlen(id->name)); buf.add(' '); buf.put(v, strlen(v)); break; }
 +            case ID_ALIAS: { const char *v = escapestring(getstring()); buf.put(id->name, strlen(id->name)); buf.put(" = ", 3); buf.put(v, strlen(v)); break; }
-         }
++        }
 +        buf.add('\0');
-     }
++    }
  };
       
-@@ -547,6 +563,7 @@
+ static hashnameset<menu> guis;
+@@ -126,6 +142,8 @@
+     return dir;
+ }
+ 
++bool menushown() { return guistack.length() > 0; }
++
+ void popgui()
+ {
+     menu *m = guistack.pop();
+@@ -547,6 +565,7 @@
      }
      m->contents = compilecode(contents);
      m->init = init && init[0] ? compilecode(init) : NULL;
@@ -1252,7 +1274,7 @@
  }
  
  menu *guiserversmenu = NULL;
-@@ -575,6 +592,50 @@
+@@ -575,6 +594,50 @@
      }
  }
   
@@ -1303,7 +1325,7 @@
  COMMAND(newgui, "ssss");
  COMMAND(guibutton, "sss");
  COMMAND(guitext, "ss");
-@@ -745,10 +806,39 @@
+@@ -745,10 +808,39 @@
      if(needsapply.empty()) removegui(&applymenu);
  }
  
@@ -2108,31 +2130,47 @@
          damagedirs[i] = scale > 0 ? (pow(logscale, scale) - 1) / (logscale - 1) : 0;
      }
      if(dirs) gle::end();
-@@ -2193,6 +2201,15 @@
-         glDepthMask(GL_TRUE);
-         glDisable(GL_DEPTH_TEST);
-     }
-+    else if(practicevisualizers && !hidehud && !mainmenu)
+@@ -2178,10 +2186,12 @@
+ {
+     g3d_render();
+ 
++    bool sbuiscreen = sbui::openscreenname() != NULL, hudhidden = hidehud || sbuiscreen;
++
+     int w = screenw, h = screenh;
+     if(forceaspect) w = int(ceil(h*forceaspect));
+ 
+-    if(editmode && !hidehud && !mainmenu)
++    if(editmode && !hudhidden && !mainmenu)
+     {
+         glEnable(GL_DEPTH_TEST);
+         glDepthMask(GL_FALSE);
+@@ -2190,6 +2200,15 @@
+ 
+         rendereditcursor();
+ 
++        glDepthMask(GL_TRUE);
++        glDisable(GL_DEPTH_TEST);
++    }
++    else if(practicevisualizers && !hudhidden && !mainmenu)
 +    {
 +        glEnable(GL_DEPTH_TEST);
 +        glDepthMask(GL_FALSE);
 +        notextureshader->set();
 +        game::renderpractice();
-+        glDepthMask(GL_TRUE);
-+        glDisable(GL_DEPTH_TEST);
-+    }
- 
-     gettextres(w, h);
- 
-@@ -2236,6 +2253,7 @@
+         glDepthMask(GL_TRUE);
+         glDisable(GL_DEPTH_TEST);
+     }
+@@ -2236,7 +2255,8 @@
      hudshader->set();
  
      int conw = int(w/conscale), conh = int(h/conscale), abovehud = conh - FONTH, limitgui = abovehud;
+-    if(!hidehud && !mainmenu)
 +    bool gamehud = false;
-     if(!hidehud && !mainmenu)
++    if(!hudhidden && !mainmenu)
      {
          if(!hidestats)
-@@ -2345,6 +2363,7 @@
+         {
+@@ -2345,6 +2365,7 @@
          {
              glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
              game::gameplayhud(w, h);
@@ -2140,19 +2178,36 @@
              limitgui = abovehud = min(abovehud, int(conh*game::abovegameplayhud(w, h)));
          }
  
-@@ -2369,6 +2388,12 @@
-     if(!hidehud || fullconsole) renderconsole(conw, conh, abovehud - FONTH/2);
+@@ -2354,7 +2375,7 @@
+     glDisable(GL_BLEND);
+ 
+     g3d_limitscale((2*limitgui - conh) / float(conh));
+-    g3d_render2d();
++    if(!sbuiscreen) g3d_render2d();
+ 
+     glEnable(GL_BLEND);
+ 
+@@ -2366,11 +2387,18 @@
+     flushhudmatrix();
+     abovehud -= rendercommand(FONTH/2, abovehud - FONTH/2, conw-FONTH);
+     extern int fullconsole;
+-    if(!hidehud || fullconsole) renderconsole(conw, conh, abovehud - FONTH/2);
++    if(!hudhidden || fullconsole) renderconsole(conw, conh, abovehud - FONTH/2);
      pophudmatrix();
  
+-    drawcrosshair(w, h);
 +    if(gamehud)
 +    {
 +        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 +        game::runhud(w, h);
 +    }
-+
-     drawcrosshair(w, h);
  
++    if(!sbuiscreen) drawcrosshair(w, h);
++    sbuirender(w, h);
++
      glDisable(GL_BLEND);
+ }
+ 
 --- a/engine/renderparticles.cpp
 +++ b/engine/renderparticles.cpp
 @@ -711,7 +711,7 @@

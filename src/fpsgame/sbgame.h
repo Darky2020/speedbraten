@@ -161,3 +161,13 @@ extern void onlinelifespawncheck();
 extern bool onlinelifehidepos();
 extern const char *hubserverlabel(const ENetAddress &a);
 extern bool hubjoiningtospectate();
+// one online hub player, as the hub view shows it (hub.cpp)
+struct hubcardinfo
+{
+    uint id;
+    const char *name, *map, *kind, *mode, *server, *following;
+    int lobbysize, away, ms, best, pb; // away: AWAY_ flags; best, pb: -1 none
+    bool me, inmylobby, playing, running, canplayalong, canspectate;
+};
+extern void hubcardlist(vector<hubcardinfo> &out);
+extern bool hubconnected();
