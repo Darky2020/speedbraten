@@ -170,4 +170,7 @@ struct hubcardinfo
     bool me, inmylobby, playing, running, canplayalong, canspectate;
 };
 extern void hubcardlist(vector<hubcardinfo> &out);
+struct hubchatline { int scope; char line[1280]; }; // scope: HUBCHAT_GLOBAL or HUBCHAT_LOBBY; line has colour codes
+extern const vector<hubchatline> &hubchatlines();
 extern bool hubconnected();
+extern bool hubinlobby();

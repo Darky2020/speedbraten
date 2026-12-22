@@ -104,6 +104,23 @@ namespace game
     static int lastrunning = -FOLLOWDELAY;
 
     static bool hasmember(const hublobby &l, uint id) { loopv(l.members) if(l.members[i] == id) return true; return false; }
+    static vector<hubchatline> chatlines; // the newest last
+    static const int MAXCHATLINES = 100;
+
+    static void addchatline(int scope, const char *fmt, ...) PRINTFARGS(2, 3);
+    static void addchatline(int scope, const char *fmt, ...)
+    {
+        if(chatlines.length() >= MAXCHATLINES) chatlines.remove(0);
+        hubchatline &l = chatlines.add();
+        l.scope = scope == HUBCHAT_LOBBY ? HUBCHAT_LOBBY : HUBCHAT_GLOBAL;
+        va_list args;
+        va_start(args, fmt);
+        vformatstring(l.line, fmt, args, sizeof(l.line));
+        va_end(args);
+    }
+
+    const vector<hubchatline> &hubchatlines() { return chatlines; }
+
     static hubplayer *findplayer(uint id) { loopv(hubplayers) if(hubplayers[i].id == id) return &hubplayers[i]; return NULL; }
     static hublobby *findlobby(uint id) { loopv(hublobbies) if(hublobbies[i].id == id) return &hublobbies[i]; return NULL; }
     static bool hasspec(const hublobby &l, uint id) { loopv(l.specs) if(l.specs[i] == id) return true; return false; }
@@ -1149,7 +1166,10 @@ namespace game
         bool mine = hasmember(before, hubmyid) || hasspec(before, hubmyid);
         if(!mine || !(hasmember(now, hubmyid) || hasspec(now, hubmyid))) return;
         loopv(now.members) if(now.members[i] != hubmyid && !hasmember(before, now.members[i]) && !hasspec(before, now.members[i]))
+        {
             conoutf(quiettype(CON_INFO), "\f1[lobby] \f0%s\f2 joined the lobby", playername(now.members[i]));
+            addchatline(HUBCHAT_LOBBY, "\f0%s\f7 joined the lobby", playername(now.members[i]));
+        }
         loopv(now.specs) if(now.specs[i] != hubmyid && !hasspec(before, now.specs[i]))
         {
             uint t = now.watched[i];
@@ -1157,7 +1177,10 @@ namespace game
             else conoutf(quiettype(CON_INFO), "\f1[lobby] \f0%s\f2 is spectating %s", playername(now.specs[i]), playername(t));
         }
         loopv(before.members) if(before.members[i] != hubmyid && !hasmember(now, before.members[i]) && !hasspec(now, before.members[i]))
+        {
             conoutf(quiettype(CON_INFO), "\f1[lobby] \f0%s\f2 left the lobby", playername(before.members[i]));
+            addchatline(HUBCHAT_LOBBY, "\f0%s\f7 left the lobby", playername(before.members[i]));
+        }
         loopv(before.specs) if(before.specs[i] != hubmyid && !hasspec(now, before.specs[i]))
             conoutf(quiettype(CON_INFO), "\f1[lobby] \f0%s\f2 %s", playername(before.specs[i]), hasmember(now, before.specs[i]) ? "joined the lobby" : "stopped spectating");
     }
@@ -1317,7 +1340,11 @@ namespace game
                     else
                     {
                         hubplayers.add(q);
-                        if(hublisted && q.id != hubmyid && q.name[0]) conoutf(quiettype(CON_INFO), "\f1[hub] \f0%s\f2 joined the hub", q.name);
+                        if(hublisted && q.id != hubmyid && q.name[0])
+                        {
+                            conoutf(quiettype(CON_INFO), "\f1[hub] \f0%s\f2 joined the hub", q.name);
+                            addchatline(HUBCHAT_GLOBAL, "\f0%s\f7 joined", q.name);
+                        }
                     }
                     if(q.id == spectatingid() && q.name[0]) spectaterename(q.name);
                     break;
@@ -1327,7 +1354,11 @@ namespace game
                     uint id = uint(r.var());
                     loopv(hubplayers) if(hubplayers[i].id == id)
                     {
-                        if(hublisted && hubplayers[i].name[0]) conoutf(quiettype(CON_INFO), "\f1[hub] \f0%s\f2 left the hub", hubplayers[i].name);
+                        if(hublisted && hubplayers[i].name[0])
+                        {
+                            conoutf(quiettype(CON_INFO), "\f1[hub] \f0%s\f2 left the hub", hubplayers[i].name);
+                            addchatline(HUBCHAT_GLOBAL, "\f0%s\f7 left", hubplayers[i].name);
+                        }
                         hubplayers.remove(i);
                         break;
                     }
@@ -1381,6 +1412,7 @@ namespace game
                     char text[1024] = "";
                     gettext(r, text, sizeof(text));
                     if(!r.ok) break;
+                    addchatline(scope, "%s%s%s:\f7 %s", scope == HUBCHAT_DISCORD ? "\f1[discord] " : "", from == hubmyid ? "\f0" : "\f1", name, text);
                     conoutf(from != hubmyid ? quiettype(CON_CHAT) : CON_CHAT, "\f1[%s] %s:\f0 %s", scope == HUBCHAT_LOBBY ? "lobby" : scope == HUBCHAT_DISCORD ? "discord" : "global", name, text);
                     break;
                 }
@@ -1393,7 +1425,11 @@ namespace game
                     int mode = int(r.svar());
                     gettext(r, kind, sizeof(kind));
                     int ms = int(r.var());
-                    if(r.ok) conoutf(CON_GAMEINFO, "\f1[lobby] \f2%s finished %s (%s) in \f0%s", name, runlabel(map), kindormode(kind, mode), formatruntime(ms));
+                    if(r.ok)
+                    {
+                        conoutf(CON_GAMEINFO, "\f1[lobby] \f2%s finished %s (%s) in \f0%s", name, runlabel(map), kindormode(kind, mode), formatruntime(ms));
+                        addchatline(HUBCHAT_LOBBY, "\f0%s\f7 finished %s (%s) in \f2%s", name, runlabel(map), kindormode(kind, mode), formatruntime(ms));
+                    }
                     break;
                 }
                 case HM_POSFROM:
@@ -1482,12 +1518,14 @@ namespace game
                         else if(!record && rank) { defformatstring(place, ", #%d", rank); concatstring(details, place); }
                     }
                     conoutf(CON_GAMEINFO, "%s  \f7%s  \f0%s  \f2%s  \f4(%s)", record ? "\f3NEW RECORD!!" : "\f2PB", board, name, time, details);
+                    addchatline(record ? HUBCHAT_GLOBAL : HUBCHAT_LOBBY, "%s \f0%s\f7 %s on %s \f4(%s)", record ? "\f2[record]" : "\f2[pb]", name, time, board, details);
                     if(legacyms)
                     {
                         string legacytime;
                         copystring(legacytime, formatruntime(legacyms));
                         conoutf(CON_GAMEINFO, "\f6LEGACY RECORD BEATEN!!  \f7%s  \f0%s  \f2%s  \f4(%s %s, %s%s, %s%s\f4)", board, name, time, legacyname, legacytime, legacysource, legacylagrun ? ", \f6lagrun\f4" : "",
                                 ms < legacyms ? "\f0" : "\f3", signedgap(ms - legacyms));
+                        addchatline(HUBCHAT_GLOBAL, "\f6[legacy beaten] \f0%s\f7 %s on %s \f4(%s %s)", name, time, board, legacyname, legacytime);
                         if(!donotdisturb) playsound(S_ITEMSPAWN);
                     }
                     else if(record && !donotdisturb) playsound(S_FLAGSCORE);
@@ -2189,6 +2227,7 @@ namespace game
             c.canspectate = c.playing && !c.me;
         }
     }
+    bool hubinlobby() { return mylobby() != NULL; }
     bool hubconnected() { return hubhost[0] && hubstate() == WITNESS_OPEN; }
 
     ICOMMAND(hublobbies, "", (),

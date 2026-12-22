@@ -37,6 +37,8 @@ namespace sbui
     // text of height size px at x, y (top left); cut with "..." to maxwidth when > 0
     extern void text(const char *s, float x, float y, float size, int colour = 0xFFFFFF, int alpha = 255, float maxwidth = 0);
     extern float textwidth(const char *s, float size);
+    // text wrapped to width at x, y; returns its height. Measures only when draw is false.
+    extern float textblock(const char *s, float x, float y, float size, float width, int colour = 0xFFFFFF, int alpha = 255, bool draw = true);
     // an image scaled to cover b, cropped to keep its aspect; false when it can't be loaded
     extern bool image(const char *path, const box &b, int alpha = 255, float radius = 0, int corners = ALLCORNERS);
     extern void beginclip(const box &b);
@@ -45,8 +47,12 @@ namespace sbui
     // widgets
     extern bool button(const box &b, const char *label, float size, int bg, int fg, int hoverbg);
     extern bool checkbox(const box &b, const char *label, bool &on, float size);
-    // a one-line text field; id names it across frames; true when buf changed this frame
-    extern bool textfield(int id, const box &b, char *buf, int maxlen, const char *placeholder, float size);
+    // a one-line text field; id names it across frames; true when buf changed this frame.
+    // Enter submits it (see submitted) and, unless FIELD_KEEPFOCUS, leaves it.
+    enum { FIELD_KEEPFOCUS = 1<<0 };
+    extern bool textfield(int id, const box &b, char *buf, int maxlen, const char *placeholder, float size, int flags = 0);
+    extern bool submitted(int id); // Enter was pressed in field id this frame
+    extern void focusfield(int id);
     // the scroll offset of a list of contentheight drawn in view, changed by the wheel over it
     extern float scroll(int id, const box &view, float contentheight);
     // a popup menu of n items, opened at x, y by openmenu; returns the item clicked, else -1.

@@ -170,6 +170,23 @@ namespace sbui
 
     float textwidth(const char *s, float size) { return text_widthf(s)*size/FONTH; }
 
+    float textblock(const char *s, float x, float y, float size, float width, int colour, int alpha, bool draw)
+    {
+        float k = size/FONTH, tw = 0, th = 0;
+        int maxwidth = int(width/k);
+        text_boundsf(s, tw, th, maxwidth);
+        if(draw)
+        {
+            pushhudmatrix();
+            hudmatrix.translate(x, y, 0);
+            hudmatrix.scale(k, k, 1);
+            flushhudmatrix();
+            draw_text(s, 0, 0, (colour>>16)&0xFF, (colour>>8)&0xFF, colour&0xFF, alpha, -1, maxwidth);
+            pophudmatrix();
+        }
+        return th*k;
+    }
+
     void text(const char *s, float x, float y, float size, int colour, int alpha, float maxwidth)
     {
         float k = size/FONTH;
@@ -274,7 +291,13 @@ namespace sbui
 
     static int textlen(const char *buf) { return int(strlen(buf)); }
 
-    bool textfield(int id, const box &b, char *buf, int maxlen, const char *placeholder, float size)
+    static int submittedid = -1; // the field Enter was pressed in this frame
+
+    bool submitted(int id) { return id >= 0 && submittedid == id; }
+
+    void focusfield(int id) { setfocus(id); }
+
+    bool textfield(int id, const box &b, char *buf, int maxlen, const char *placeholder, float size, int flags)
     {
         bool focused = focus == id, changed = false;
         if(clicked(b)) { if(!focused) setfocus(id); focused = true; }
@@ -291,8 +314,8 @@ namespace sbui
                     if(buf[0]) { buf[0] = '\0'; changed = true; }
                     break;
                 case SDLK_RETURN: case SDLK_KP_ENTER:
-                    setfocus(-1);
-                    focused = false;
+                    submittedid = id;
+                    if(!(flags & FIELD_KEEPFOCUS)) { setfocus(-1); focused = false; }
                     break;
             }
             if(typed.length())
@@ -402,6 +425,7 @@ namespace sbui
 
     void render(int w, int h)
     {
+        submittedid = -1;
         vector<screen> &screens = screenlist();
         scrw = w;
         scrh = h;

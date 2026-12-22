@@ -25,6 +25,10 @@ namespace game
     static int hubfilter = FILTER_ALL, hubsort = SORT_STATUS;
     static string hubquery = "";
     static uint menufor = 0;
+    static bool chatlobby = false;
+    static string chatbuf = "";
+    static float chatback = 0; // how far the chat is scrolled up from its newest line
+    VARP(hubviewchat, 0, 1, 1);
 
     static int cardstate(const hubcardinfo &c)
     {
@@ -144,6 +148,66 @@ namespace game
         execute(cmd);
     }
 
+    static void drawchat(const box &panel, bool overmap)
+    {
+        float pad = pt(24), rowh = pt(38), size = pt(20), tabh = pt(30);
+        sbui::fill(panel, 0x0B0D12, overmap ? 170 : 255);
+        sbui::fill(box(panel.x, panel.y, panel.w, max(pt(1), 1.0f)), 0x2A3142);
+        bool inlobby = hubinlobby();
+        if(!inlobby) chatlobby = false;
+
+        float x = panel.x + pad, ty = panel.y + pt(8);
+        static const char * const tabs[2] = { "#global", "#lobby" };
+        loopi(inlobby ? 2 : 1)
+        {
+            bool on = chatlobby == (i == 1);
+            if(sbui::button(box(x, ty, pt(140), tabh), tabs[i], pt(20), on ? 0xE05A7A : 0x1B2130, 0xF2F4F8, on ? 0xEE7A94 : 0x2A3142))
+            {
+                if(chatlobby != (i == 1)) chatback = 0;
+                chatlobby = i == 1;
+            }
+            x += pt(144);
+        }
+
+        int scope = chatlobby ? HUBCHAT_LOBBY : HUBCHAT_GLOBAL;
+        box msgs(panel.x, ty + tabh + pt(8), panel.w, panel.h - tabh - rowh - pt(36));
+        const vector<hubchatline> &lines = hubchatlines();
+        float width = msgs.w - 2*pad - pt(12), gap = pt(4), total = 0;
+        vector<float> heights;
+        loopv(lines)
+        {
+            float lh = lines[i].scope == scope ? sbui::textblock(lines[i].line, 0, 0, size, width, 0xF2F4F8, 255, false) : 0;
+            heights.add(lh);
+            if(lh > 0) total += lh + gap;
+        }
+        float maxback = max(total - msgs.h, 0.0f);
+        chatback = clamp(chatback + sbui::wheel(msgs)*pt(60), 0.0f, maxback);
+        sbui::beginclip(msgs);
+        float y = msgs.y + msgs.h + chatback;
+        loopvrev(lines) if(heights[i] > 0)
+        {
+            y -= heights[i] + gap;
+            if(y > msgs.y + msgs.h) continue;
+            if(y + heights[i] < msgs.y) break;
+            sbui::textblock(lines[i].line, msgs.x + pad, y, size, width, 0xF2F4F8);
+        }
+        sbui::endclip();
+        if(maxback > 0)
+        {
+            float barh = max(msgs.h*msgs.h/total, pt(20)), bary = msgs.y + (msgs.h - barh)*(1 - chatback/maxback);
+            sbui::fill(box(msgs.x + msgs.w - pt(10), bary, pt(4), barh), 0xF2F4F8, 120, pt(2));
+        }
+
+        box field(panel.x + pad, panel.y + panel.h - rowh - pt(12), panel.w - 2*pad, rowh);
+        sbui::textfield(2, field, chatbuf, sizeof(chatbuf), "", size, sbui::FIELD_KEEPFOCUS);
+        if(sbui::submitted(2) && chatbuf[0])
+        {
+            if(!hubchat(chatbuf, chatlobby)) conoutf(CON_ERROR, "not connected to the hub");
+            chatbuf[0] = '\0';
+            chatback = 0;
+        }
+    }
+
     static void drawhubview(float w, float h)
     {
         bool overmap = !mainmenu;
@@ -198,6 +262,10 @@ namespace game
             if(sbui::button(box(x, y, pt(150), pt(34)), sortnames[i], pt(22), on ? 0xE05A7A : 0x1B2130, 0xF2F4F8, on ? 0xEE7A94 : 0x2A3142)) hubsort = i;
             x += pt(154);
         }
+        const char *chatlabel = "chat";
+        float cbw = sbui::textwidth(chatlabel, pt(22)) + pt(40);
+        bool chaton = hubviewchat != 0;
+        if(sbui::button(box(w - pad - cbw, y, cbw, pt(34)), chatlabel, pt(22), chaton ? 0xE05A7A : 0x1B2130, 0xF2F4F8, chaton ? 0xEE7A94 : 0x2A3142)) hubviewchat = chaton ? 0 : 1;
         y += pt(34);
         sbui::fill(box(0, y, w, pt(2)), 0xE05A7A);
         y += pt(2);
@@ -206,7 +274,8 @@ namespace game
         vector<hubcardinfo> list;
         loopv(cards) if(shown(cards[i])) list.add(cards[i]);
         list.sort(cardorder);
-        float legendh = pt(30), gridh = h - y - legendh, gap = pt(10), cols = 4;
+        float legendh = pt(34), chath = hubviewchat ? max(pt(260), h*0.36f) : 0;
+        float gridh = h - y - legendh - chath, gap = pt(10), cols = 4;
         float cw = (w - 2*pad - (cols - 1)*gap)/cols, ch = pt(120);
         int rows = (list.length() + 3)/4;
         box view(0, y, w, gridh);
@@ -228,9 +297,11 @@ namespace game
         if(list.empty()) sbui::text(connected ? "nobody here" : status, pad, y + pt(20), pt(20), 0xC4CAD6);
         sbui::endclip();
 
+        if(hubviewchat) drawchat(box(0, h - chath, w, chath), overmap);
+
         // legend
         x = pad;
-        float ly = h - legendh + pt(7);
+        float ly = y + gridh + pt(9);
         loopi(NUMSTATES)
         {
             sbui::fill(box(x, ly + pt(1), pt(16), pt(16)), statecolours[i], 255, pt(4));
