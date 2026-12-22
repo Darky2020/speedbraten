@@ -154,12 +154,14 @@ func TestFeedRecords(t *testing.T) {
 	f.h.feedRecord("alice", k, 6130, "", -1, nil)
 	f.h.feedRecord("bob", k, 6100, "alice", 6130, nil)
 	f.h.feedRecord("bob", k, 6050, "bob", 6100, &board.Legacy{Player: "Buck", MS: 6070})
+	f.h.feedRecord("bob", k, 6000, "bob", 6050, &board.Legacy{Player: "Laggy", MS: 6010, Lagrun: true})
 	f.h.feedRecord("m_r*x", board.Key{Map: "mpsp6a", Kind: "campaign", Mode: -3}, 133090, "", -1, nil)
 	posts, _ := feed.take()
 	want := []string{
 		"🏆 alice set a new record on dust2 (flagrun, ctf): **0:06.130**",
 		"🏆 bob set a new record on dust2 (flagrun, ctf): **0:06.100**, beating alice's 0:06.130",
 		"🏆📜 bob set a new record on dust2 (flagrun, ctf): **0:06.050**, improving their own 0:06.100, and beat the legacy record of Buck (0:06.070)",
+		"🏆📜 bob set a new record on dust2 (flagrun, ctf): **0:06.000**, improving their own 0:06.050, and beat the legacy record of Laggy (0:06.010, lagrun)",
 		`🏆 m\_r\*x set a new record on An Army Of One (campaign): **2:13.090**`,
 	}
 	if len(posts) != len(want) {

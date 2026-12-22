@@ -123,10 +123,11 @@
 <li><span class="f">date</span><span class="pill t-string">string</span><span class="d">as the source gives it, may be empty</span></li>
 <li><span class="f">source</span><span class="pill t-string">string</span></li>
 <li><span class="f">link</span><span class="pill t-string">string</span><span class="d">may be empty</span></li>
+<li><span class="f">lagrun</span><span class="pill t-bool">bool</span><span class="d">timed by the server, where network lag made it faster than the run was</span></li>
 </ul></li>
 </ul>
 <h3>Example</h3>
-<pre class="json">{{jsonhl `{"map":"forge","kind":"flagrun","mode":11,"mode_name":"ctf","entries":[{"rank":1,"player":"4f1c9e…","name":"bob","ms":8650,"time":"0:08.650","when":"2026-11-08T22:47:14Z","run":7,"replay":"https://speedbraten.example/replay?run=7"}],"legacy":{"player":"Rex","ms":8410,"time":"0:08.410","date":"2019-04-02","source":"flagruns.com","link":""}}`}}</pre>
+<pre class="json">{{jsonhl `{"map":"forge","kind":"flagrun","mode":11,"mode_name":"ctf","entries":[{"rank":1,"player":"4f1c9e…","name":"bob","ms":8650,"time":"0:08.650","when":"2026-11-08T22:47:14Z","run":7,"replay":"https://speedbraten.example/replay?run=7"}],"legacy":{"player":"Rex","ms":8410,"time":"0:08.410","date":"2019-04-02","source":"flagruns.com","link":"","lagrun":false}}`}}</pre>
 </section>
 
 <section id="records" class="ep">

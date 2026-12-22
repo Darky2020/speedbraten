@@ -1,6 +1,10 @@
 package board
 
-import "testing"
+import (
+	"testing"
+
+	"speedbraten/server/sqlite"
+)
 
 func TestParseTime(t *testing.T) {
 	for in, want := range map[string]int64{"0:05.912": 5912, "5.9": 5900, "12": 12000, "6:01.845": 361845, "1:00:00.5": 3600500} {
@@ -51,5 +55,77 @@ func TestLegacyRecords(t *testing.T) {
 		if _, err := ParseLegacyCSV(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+func TestLegacyLagrun(t *testing.T) {
+	s := newFixture(t).open()
+	k := Key{Map: "forge", Kind: "flagrun", Mode: 17}
+	if err := s.SetLegacyLagrun(k, true); err == nil {
+		t.Fatal("marked a board without a legacy record")
+	}
+	set := func(csv string) {
+		t.Helper()
+		list, err := ParseLegacyCSV(csv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range list {
+			if err := s.SetLegacy(l); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	lagrun := func() bool {
+		t.Helper()
+		l, err := s.LegacyRecord(k)
+		if err != nil || l == nil {
+			t.Fatalf("%v %v", l, err)
+		}
+		return l.Lagrun
+	}
+	set("forge,flagrun,17,Dino,5.9,flagruns.com,,,lagrun")
+	if !lagrun() {
+		t.Fatal("csv lagrun column not stored")
+	}
+	set("forge,flagrun,17,Dino,5.8,flagruns.com")
+	if !lagrun() {
+		t.Fatal("a re-import without the column cleared the mark")
+	}
+	set("forge,flagrun,17,Dino,5.8,flagruns.com,,,no")
+	if lagrun() {
+		t.Fatal("a re-import with no didn't clear the mark")
+	}
+	if err := s.SetLegacyLagrun(k, true); err != nil || !lagrun() {
+		t.Fatalf("mark: %v", err)
+	}
+	if err := s.SetLegacy(Legacy{Key: k, Player: "Rex", MS: 5800, Source: "speedyruns"}); err != nil || lagrun() {
+		t.Fatalf("an added record kept the old one's mark: %v", err)
+	}
+	if _, err := ParseLegacyCSV("forge,flagrun,17,Dino,5.9,x,,,maybe"); err == nil {
+		t.Fatal("bad lagrun value accepted")
+	}
+}
+
+// A site db made before the lagrun column opens, its records unmarked.
+func TestLegacyLagrunMigration(t *testing.T) {
+	f := newFixture(t)
+	db, err := sqlite.Create(f.site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"CREATE TABLE legacy(map TEXT NOT NULL, kind TEXT NOT NULL, mode INTEGER NOT NULL, player TEXT NOT NULL, ms INTEGER NOT NULL, source TEXT NOT NULL, date TEXT, link TEXT, PRIMARY KEY(map, kind, mode))",
+		"INSERT INTO legacy VALUES('forge', 'flagrun', 17, 'Dino', 5912, 'flagruns.com', NULL, NULL)",
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	s := f.open()
+	l, err := s.LegacyRecord(Key{Map: "forge", Kind: "flagrun", Mode: 17})
+	if err != nil || l == nil || l.Lagrun || l.Player != "Dino" {
+		t.Fatalf("%+v %v", l, err)
 	}
 }

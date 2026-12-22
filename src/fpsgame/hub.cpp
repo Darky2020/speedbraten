@@ -45,9 +45,10 @@ namespace game
         string map, kind, legacyname, legacysource;
         int mode, myrank, myms, legacyms;
         int legacyfiles; // a bit per LEGACY_ file the hub has
+        bool legacylagrun; // timed server-side, where lag made it faster than the run was
         vector<boardrow> rows;
         bool have;
-        hubboard() : mode(0), myrank(0), myms(0), legacyms(0), legacyfiles(0), have(false) { map[0] = kind[0] = legacyname[0] = legacysource[0] = '\0'; }
+        hubboard() : mode(0), myrank(0), myms(0), legacyms(0), legacyfiles(0), legacylagrun(false), have(false) { map[0] = kind[0] = legacyname[0] = legacysource[0] = '\0'; }
     };
     // the maps flagrun boards are kept for, as the hub last sent them
     static vector<char *> flagrunmaps, racemaps;
@@ -1214,12 +1215,13 @@ namespace game
         if(!hubhost[0] || remote || !isboard(curboard, runmap(), runmode(), runkind())) return "";
         return legacydiff(curboard);
     }
-    bool hubboardlegacy(int &ms, const char *&name, const char *&source)
+    bool hubboardlegacy(int &ms, const char *&name, const char *&source, bool &lagrun)
     {
         if(!hubhost[0] || remote || !isboard(curboard, runmap(), runmode(), runkind()) || !curboard.legacyms) return false;
         ms = curboard.legacyms;
         name = curboard.legacyname;
         source = curboard.legacysource;
+        lagrun = curboard.legacylagrun;
         return true;
     }
     bool hubboardmine(int &rank, int &ms)
@@ -1453,6 +1455,7 @@ namespace game
                     if(!r.ok) break;
                     string prev = "", legacyname = "", legacysource = "";
                     int rank = 0, legacyms = 0;
+                    bool legacylagrun = false;
                     if(r.left())
                     {
                         gettext(r, prev, sizeof(prev));
@@ -1462,6 +1465,7 @@ namespace game
                             gettext(r, legacyname, sizeof(legacyname));
                             legacyms = int(r.var());
                             gettext(r, legacysource, sizeof(legacysource));
+                            if(r.left()) legacylagrun = r.var() != 0;
                         }
                         if(!r.ok) { prev[0] = '\0'; rank = legacyms = 0; }
                     }
@@ -1482,7 +1486,7 @@ namespace game
                     {
                         string legacytime;
                         copystring(legacytime, formatruntime(legacyms));
-                        conoutf(CON_GAMEINFO, "\f6LEGACY RECORD BEATEN!!  \f7%s  \f0%s  \f2%s  \f4(%s %s, %s, %s%s\f4)", board, name, time, legacyname, legacytime, legacysource,
+                        conoutf(CON_GAMEINFO, "\f6LEGACY RECORD BEATEN!!  \f7%s  \f0%s  \f2%s  \f4(%s %s, %s%s, %s%s\f4)", board, name, time, legacyname, legacytime, legacysource, legacylagrun ? ", \f6lagrun\f4" : "",
                                 ms < legacyms ? "\f0" : "\f3", signedgap(ms - legacyms));
                         if(!donotdisturb) playsound(S_ITEMSPAWN);
                     }
@@ -1528,6 +1532,7 @@ namespace game
                         b.legacyms = int(r.var());
                         gettext(r, b.legacysource, sizeof(b.legacysource));
                         if(r.left()) b.legacyfiles = int(r.var());
+                        if(r.left()) b.legacylagrun = r.var() != 0;
                     }
                     if(!r.ok) break;
                     b.have = true;
@@ -2258,6 +2263,7 @@ namespace game
         else if(!strcmp(field, "legacytime")) result(b.legacyms ? formatruntime(b.legacyms) : "");
         else if(!strcmp(field, "legacysource")) result(b.legacyms ? b.legacysource : "");
         else if(!strcmp(field, "legacydiff")) result(legacydiff(b));
+        else if(!strcmp(field, "legacylagrun")) intret(b.legacyms && b.legacylagrun ? 1 : 0);
         else if(!strcmp(field, "legacyghost")) intret(b.legacyms && b.legacyfiles&(1<<LEGACY_GHOST) ? 1 : 0);
         else if(!strcmp(field, "legacydemo")) intret(b.legacyms && b.legacyfiles&(1<<LEGACY_DEMO) ? 1 : 0);
         else result("");

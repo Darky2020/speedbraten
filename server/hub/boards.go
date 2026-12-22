@@ -172,8 +172,16 @@ func boardMsg(k board.Key, rows []board.Entry, rank int, ms int64, legacy *board
 		w.u(uint64(legacy.MS))
 		w.str(legacy.Source)
 		w.u(files)
+		w.u(lagrunBit(legacy))
 	}
 	return w.b
+}
+
+func lagrunBit(l *board.Legacy) uint64 {
+	if l.Lagrun {
+		return 1
+	}
+	return 0
 }
 
 const (

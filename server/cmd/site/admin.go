@@ -552,7 +552,7 @@ func (a *admin) act(w http.ResponseWriter, r *http.Request) {
 	case "review":
 		flag, _ := strconv.ParseInt(r.FormValue("flag"), 10, 64)
 		err = a.store.ReviewFlag(flag, note)
-	case "legacyset", "legacydelete":
+	case "legacyset", "legacydelete", "legacylagrun":
 		mode, ok := board.ParseMode(r.FormValue("mode"))
 		k := board.Key{Map: strings.TrimSpace(r.FormValue("map")), Kind: r.FormValue("kind"), Mode: mode}
 		if !ok {
@@ -563,13 +563,20 @@ func (a *admin) act(w http.ResponseWriter, r *http.Request) {
 			err = a.store.DeleteLegacy(k)
 			break
 		}
+		if r.FormValue("do") == "legacylagrun" {
+			if err = a.store.SetLegacyLagrun(k, r.FormValue("lagrun") == "1"); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			break
+		}
 		ms, terr := board.ParseTime(r.FormValue("time"))
 		if terr != nil {
 			http.Error(w, terr.Error(), http.StatusBadRequest)
 			return
 		}
 		err = a.store.SetLegacy(board.Legacy{Key: k, Player: strings.TrimSpace(r.FormValue("player")), MS: ms, Source: strings.TrimSpace(r.FormValue("source")),
-			Date: strings.TrimSpace(r.FormValue("date")), Link: strings.TrimSpace(r.FormValue("link"))})
+			Date: strings.TrimSpace(r.FormValue("date")), Link: strings.TrimSpace(r.FormValue("link")), Lagrun: r.FormValue("lagrun") == "1"})
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return

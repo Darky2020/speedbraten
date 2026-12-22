@@ -209,7 +209,11 @@ func (h *Hub) feedRecord(name string, k board.Key, ms uint64, prev string, previ
 		text += fmt.Sprintf(", beating %s's %s", feedName(prev), board.Time(previous))
 	}
 	if legacy != nil {
-		text += fmt.Sprintf(", and beat the legacy record of %s (%s)", feedName(legacy.Player), board.Time(legacy.MS))
+		lagrun := ""
+		if legacy.Lagrun {
+			lagrun = ", lagrun"
+		}
+		text += fmt.Sprintf(", and beat the legacy record of %s (%s%s)", feedName(legacy.Player), board.Time(legacy.MS), lagrun)
 	}
 	h.feedPost(text)
 }

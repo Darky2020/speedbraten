@@ -119,6 +119,7 @@ func (h *Hub) announce(installpub, player, mapname, kind string, mode int64, ms 
 		w.str(x.legacy.Player)
 		w.u(uint64(x.legacy.MS))
 		w.str(x.legacy.Source)
+		w.u(lagrunBit(x.legacy))
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()

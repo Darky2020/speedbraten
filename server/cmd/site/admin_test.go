@@ -383,6 +383,31 @@ func TestAdminLegacy(t *testing.T) {
 	if w := f.do("GET", "/admin/legacy", password, nil, "10.0.0.1"); strings.Contains(w.Body.String(), "dust2") {
 		t.Fatal("a bad import added lines")
 	}
+	if _, body := get(t, f.s, "/map?map=forge&kind=flagrun&mode=17"); strings.Contains(body, `class="pill lagrun"`) {
+		t.Fatal("an unmarked record shows as a lagrun")
+	}
+	f.act(url.Values{"do": {"legacylagrun"}, "map": {"forge"}, "kind": {"flagrun"}, "mode": {"17"}, "lagrun": {"1"}})
+	if _, body := get(t, f.s, "/map?map=forge&kind=flagrun&mode=17"); !strings.Contains(body, `class="pill lagrun"`) || !strings.Contains(body, "vs #1") {
+		t.Fatal("the map page doesn't mark the lagrun, or lost its diff")
+	}
+	if _, body := get(t, f.s, "/api/v1/board?map=forge&kind=flagrun&mode=17"); !strings.Contains(body, `"lagrun":true`) {
+		t.Fatalf("api: %s", body)
+	}
+	if w := f.do("GET", "/admin/legacy", password, nil, "10.0.0.1"); !strings.Contains(w.Body.String(), "unmark") {
+		t.Fatal("the legacy tab doesn't offer to unmark")
+	}
+	f.act(url.Values{"do": {"legacylagrun"}, "map": {"forge"}, "kind": {"flagrun"}, "mode": {"17"}, "lagrun": {"0"}})
+	if _, body := get(t, f.s, "/map?map=forge&kind=flagrun&mode=17"); strings.Contains(body, `class="pill lagrun"`) {
+		t.Fatal("unmarking didn't clear the tag")
+	}
+	form = url.Values{"do": {"legacylagrun"}, "map": {"dust2"}, "kind": {"flagrun"}, "mode": {"17"}, "lagrun": {"1"}, "token": {f.token}}
+	if w := f.do("POST", "/admin/act", password, form, "10.0.0.1"); w.Code != http.StatusBadRequest {
+		t.Fatalf("marked a board without a legacy record: %d", w.Code)
+	}
+	f.act(url.Values{"do": {"legacyset"}, "map": {"dust2"}, "kind": {"flagrun"}, "mode": {"17"}, "player": {"Lag"}, "time": {"4.0"}, "source": {"speedyruns"}, "lagrun": {"1"}})
+	if _, body := get(t, f.s, "/map?map=dust2&kind=flagrun&mode=17"); !strings.Contains(body, `class="pill lagrun"`) {
+		t.Fatal("the add form's lagrun box isn't stored")
+	}
 	f.act(url.Values{"do": {"legacydelete"}, "map": {"nadefly"}, "kind": {"race"}, "mode": {"0"}})
 	if code, _ := get(t, f.s, "/map?map=nadefly&kind=race&mode=0"); code != 404 {
 		t.Fatalf("after delete: %d", code)

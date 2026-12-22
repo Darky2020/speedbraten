@@ -15,6 +15,10 @@ type Legacy struct {
 	Source string // e.g. flagruns.com
 	Date   string // as the source gives it, may be empty
 	Link   string // may be empty
+	// Lagrun: timed server-side, where network lag made the time faster than the run was.
+	Lagrun bool
+	// keepLagrun: SetLegacy keeps the stored record's Lagrun (a CSV row without the column).
+	keepLagrun bool
 }
 
 // LegacySources are the sources the admin page offers; others can be typed in the CSV.
@@ -22,14 +26,18 @@ var LegacySources = []string{"flagruns.com", "speedyruns", "speedrun.com"}
 
 func (s *Store) legacyTable() error {
 	_, err := s.site.Exec("CREATE TABLE IF NOT EXISTS legacy(map TEXT NOT NULL, kind TEXT NOT NULL, mode INTEGER NOT NULL, player TEXT NOT NULL, ms INTEGER NOT NULL, source TEXT NOT NULL, date TEXT, link TEXT, PRIMARY KEY(map, kind, mode))")
-	return err
+	if err != nil {
+		return err
+	}
+	s.site.Exec("ALTER TABLE legacy ADD COLUMN lagrun INTEGER NOT NULL DEFAULT 0")
+	return nil
 }
 
-const legacyColumns = "map, kind, mode, player, ms, source, IFNULL(date, ''), IFNULL(link, '')"
+const legacyColumns = "map, kind, mode, player, ms, source, IFNULL(date, ''), IFNULL(link, ''), lagrun"
 
 func legacyOf(r []string) Legacy {
 	mode, _ := strconv.Atoi(r[2])
-	return Legacy{Key: Key{Map: r[0], Kind: r[1], Mode: mode}, Player: r[3], MS: atoi(r[4]), Source: r[5], Date: r[6], Link: r[7]}
+	return Legacy{Key: Key{Map: r[0], Kind: r[1], Mode: mode}, Player: r[3], MS: atoi(r[4]), Source: r[5], Date: r[6], Link: r[7], Lagrun: r[8] == "1"}
 }
 
 // LegacyRecord is the board's legacy record, nil when it has none.
@@ -57,9 +65,34 @@ func (s *Store) SetLegacy(l Legacy) error {
 	if err := l.check(); err != nil {
 		return err
 	}
-	_, err := s.site.Exec("INSERT OR REPLACE INTO legacy(map, kind, mode, player, ms, source, date, link) VALUES(?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))",
-		l.Key.Map, l.Key.Kind, l.Key.Mode, l.Player, l.MS, l.Source, l.Date, l.Link)
+	lagrun := "?"
+	if l.keepLagrun {
+		lagrun = "IFNULL((SELECT lagrun FROM legacy WHERE map = ? AND kind = ? AND mode = ?), 0)"
+	}
+	args := []any{l.Key.Map, l.Key.Kind, l.Key.Mode, l.Player, l.MS, l.Source, l.Date, l.Link}
+	if l.keepLagrun {
+		args = append(args, l.Key.Map, l.Key.Kind, l.Key.Mode)
+	} else {
+		args = append(args, boolInt(l.Lagrun))
+	}
+	_, err := s.site.Exec("INSERT OR REPLACE INTO legacy(map, kind, mode, player, ms, source, date, link, lagrun) VALUES(?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), "+lagrun+")", args...)
 	return err
+}
+
+// SetLegacyLagrun marks a board's legacy record as a lagrun or clears the mark.
+func (s *Store) SetLegacyLagrun(k Key, lagrun bool) error {
+	n, err := s.site.Exec("UPDATE legacy SET lagrun = ? WHERE map = ? AND kind = ? AND mode = ?", boolInt(lagrun), k.Map, k.Kind, k.Mode)
+	if err == nil && n == 0 {
+		err = errors.New("no legacy record on that board")
+	}
+	return err
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func (s *Store) DeleteLegacy(k Key) error {
@@ -109,8 +142,9 @@ func ParseTime(s string) (int64, error) {
 	return secs*1000 + ms, nil
 }
 
-// ParseLegacyCSV reads lines of map,kind,mode,player,time,source[,date[,link]]; mode is the
-// game's number or name (effic ctf). Blank lines and lines starting with # are skipped.
+// ParseLegacyCSV reads lines of map,kind,mode,player,time,source[,date[,link[,lagrun]]]; mode is
+// the game's number or name (effic ctf); lagrun is lagrun/1/yes, or 0/no to clear the mark, which
+// an empty or missing lagrun leaves as it is. Blank lines and lines starting with # are skipped.
 func ParseLegacyCSV(text string) ([]Legacy, error) {
 	var out []Legacy
 	for n, line := range strings.Split(text, "\n") {
@@ -122,10 +156,10 @@ func ParseLegacyCSV(text string) ([]Legacy, error) {
 		for i := range f {
 			f[i] = strings.TrimSpace(f[i])
 		}
-		if len(f) < 6 || len(f) > 8 {
-			return nil, fmt.Errorf("line %d: want map,kind,mode,player,time,source[,date[,link]]", n+1)
+		if len(f) < 6 || len(f) > 9 {
+			return nil, fmt.Errorf("line %d: want map,kind,mode,player,time,source[,date[,link[,lagrun]]]", n+1)
 		}
-		for len(f) < 8 {
+		for len(f) < 9 {
 			f = append(f, "")
 		}
 		mode, ok := ParseMode(f[2])
@@ -137,6 +171,15 @@ func ParseLegacyCSV(text string) ([]Legacy, error) {
 			return nil, fmt.Errorf("line %d: %v", n+1, err)
 		}
 		l := Legacy{Key: Key{Map: f[0], Kind: f[1], Mode: mode}, Player: f[3], MS: ms, Source: f[5], Date: f[6], Link: f[7]}
+		switch strings.ToLower(f[8]) {
+		case "":
+			l.keepLagrun = true
+		case "lagrun", "1", "yes":
+			l.Lagrun = true
+		case "0", "no":
+		default:
+			return nil, fmt.Errorf("line %d: lagrun is lagrun, 1, yes, 0 or no, not %q", n+1, f[8])
+		}
 		if err := l.check(); err != nil {
 			return nil, fmt.Errorf("line %d: %v", n+1, err)
 		}

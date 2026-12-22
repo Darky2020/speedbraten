@@ -1261,8 +1261,30 @@ func TestBoardLegacy(t *testing.T) {
 	if files := m.r.u(); files != 1<<LegacyGhost {
 		t.Fatalf("legacy files %b, want the ghost only", files)
 	}
+	if lagrun := m.r.u(); lagrun != 0 {
+		t.Fatalf("lagrun %d on an unmarked record", lagrun)
+	}
 	if err := m.r.done(); err != nil {
 		t.Fatal(err)
+	}
+	if err := store.SetLegacyLagrun(board.Key{Map: "forge", Kind: "flagrun", Mode: 17}, true); err != nil {
+		t.Fatal(err)
+	}
+	a.send(MsgBoard, q.b)
+	m = a.expect(MsgBoardRows)
+	m.r.str(64)
+	m.r.s()
+	m.r.str(16)
+	m.r.u()
+	m.r.u()
+	m.r.u()
+	m.r.u()
+	m.r.str(64)
+	m.r.u()
+	m.r.str(64)
+	m.r.u()
+	if lagrun := m.r.u(); lagrun != 1 {
+		t.Fatalf("lagrun %d on a marked record", lagrun)
 	}
 }
 
@@ -1477,7 +1499,7 @@ func TestResultExtras(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if err := store.SetLegacy(board.Legacy{Key: board.Key{Map: "forge", Kind: "flagrun", Mode: 17}, Player: "Dino", MS: 8500, Source: "flagruns.com"}); err != nil {
+	if err := store.SetLegacy(board.Legacy{Key: board.Key{Map: "forge", Kind: "flagrun", Mode: 17}, Player: "Dino", MS: 8500, Source: "flagruns.com", Lagrun: true}); err != nil {
 		t.Fatal(err)
 	}
 	f.h.SetBoards(store)
@@ -1488,6 +1510,7 @@ func TestResultExtras(t *testing.T) {
 	defer res.Close()
 	res.Poll()
 	a := f.connect(newKey(), "1.1.1.1", "alice")
+	var lagrun uint64
 	result := func(run, ms, previous int) (string, uint64, bool, string, uint64, string) {
 		t.Helper()
 		w.Exec("INSERT INTO runs(installkey, map, player, runkind, mode, runtimems, verdict, judged) VALUES('k1', 'forge', 'carol', 'flagrun', 17, ?, 'valid', 1)", ms)
@@ -1507,15 +1530,15 @@ func TestResultExtras(t *testing.T) {
 		var lname, lsrc string
 		var lms uint64
 		if legacy {
-			lname, lms, lsrc = m.r.str(64), m.r.u(), m.r.str(64)
+			lname, lms, lsrc, lagrun = m.r.str(64), m.r.u(), m.r.str(64), m.r.u()
 		}
 		if err := m.r.done(); err != nil {
 			t.Fatal(err)
 		}
 		return prev, rank, legacy, lname, lms, lsrc
 	}
-	if prev, rank, legacy, lname, lms, lsrc := result(2, 8000, 9000); prev != "bob" || rank != 1 || !legacy || lname != "Dino" || lms != 8500 || lsrc != "flagruns.com" {
-		t.Fatalf("first under the legacy record: prev %q rank %d legacy %v %q %d %q", prev, rank, legacy, lname, lms, lsrc)
+	if prev, rank, legacy, lname, lms, lsrc := result(2, 8000, 9000); prev != "bob" || rank != 1 || !legacy || lname != "Dino" || lms != 8500 || lsrc != "flagruns.com" || lagrun != 1 {
+		t.Fatalf("first under the legacy record: prev %q rank %d legacy %v %q %d %q lagrun %d", prev, rank, legacy, lname, lms, lsrc, lagrun)
 	}
 	if prev, rank, legacy, _, _, _ := result(3, 7900, 8000); prev != "carol" || rank != 1 || legacy {
 		t.Fatalf("improving it: prev %q rank %d legacy %v", prev, rank, legacy)

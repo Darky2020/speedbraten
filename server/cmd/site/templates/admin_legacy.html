@@ -10,17 +10,19 @@
 <input type="text" name="source" list="sources" placeholder="source" required><datalist id="sources">{{range .Sources}}<option value="{{.}}">{{end}}</datalist>
 <input type="text" name="date" placeholder="date (optional)" size="11">
 <input type="text" name="link" placeholder="https://… (optional)">
+<label><input type="checkbox" name="lagrun" value="1"> lagrun</label>
 <button name="do" value="legacyset">add</button></div></form>
 <details><summary>import CSV…</summary>
 <form method="post" action="/admin/act"><input type="hidden" name="token" value="{{.Token}}">
-<p class="dim small">One per line: map,kind,mode,player,time,source[,date[,link]] — mode as a number or a name (effic ctf); lines starting with # are skipped. Nothing is imported if a line is wrong.</p>
+<p class="dim small">One per line: map,kind,mode,player,time,source[,date[,link[,lagrun]]] — mode as a number or a name (effic ctf); lagrun: lagrun or no, empty keeps the mark; lines starting with # are skipped. Nothing is imported if a line is wrong.</p>
 <textarea name="csv" rows="8" style="width:100%;font:inherit" placeholder="akimiski,flagrun,effic ctf,Dino,0:05.912,flagruns.com,2019-03-02,https://…"></textarea>
 <p><button name="do" value="legacyimport">import</button></p></form></details>
 <div class="card scroll"><table>
-<tr><th>map</th><th>player</th><th class="num">time</th><th>source</th><th>date</th><th></th></tr>
+<tr><th>map</th><th>player</th><th class="num">time</th><th>source</th><th>date</th><th>lagrun</th><th></th></tr>
 {{range .Legacy}}<tr><td><a href="{{mapURL .Key}}">{{.Key.MapLabel}}</a><div class="kind">{{.Key.KindLabel}}</div></td><td>{{.Player}}</td><td class="num time">{{runtime .MS}}</td>
 <td>{{.Source}}{{with .Link}} <a href="{{.}}" rel="nofollow noopener" target="_blank">↗</a>{{end}}</td><td class="dim">{{.Date}}</td>
+<td><form class="inline" method="post" action="/admin/act"><input type="hidden" name="token" value="{{$.Token}}"><input type="hidden" name="map" value="{{.Key.Map}}"><input type="hidden" name="kind" value="{{.Key.Kind}}"><input type="hidden" name="mode" value="{{.Key.Mode}}">{{if .Lagrun}}<span class="pill lagrun">lagrun</span> <input type="hidden" name="lagrun" value="0"><button name="do" value="legacylagrun">unmark</button>{{else}}<input type="hidden" name="lagrun" value="1"><button name="do" value="legacylagrun">mark</button>{{end}}</form></td>
 <td><form class="inline" method="post" action="/admin/act"><input type="hidden" name="token" value="{{$.Token}}"><input type="hidden" name="map" value="{{.Key.Map}}"><input type="hidden" name="kind" value="{{.Key.Kind}}"><input type="hidden" name="mode" value="{{.Key.Mode}}"><button name="do" value="legacydelete">delete</button></form></td></tr>
-{{else}}<tr><td colspan="6" class="dim">None yet.</td></tr>{{end}}
+{{else}}<tr><td colspan="7" class="dim">None yet.</td></tr>{{end}}
 </table></div>
 {{template "bottom" .}}

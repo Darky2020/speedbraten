@@ -260,6 +260,7 @@ func (a *api) board(r *http.Request) (int, any) {
 		Date   string `json:"date"`
 		Source string `json:"source"`
 		Link   string `json:"link"`
+		Lagrun bool   `json:"lagrun"`
 	}
 	type out struct {
 		apiKey
@@ -295,7 +296,7 @@ func (a *api) board(r *http.Request) (int, any) {
 		}
 	}
 	if l != nil {
-		res.Legacy = &legacy{Player: l.Player, MS: l.MS, Time: board.Time(l.MS), Date: l.Date, Source: l.Source, Link: l.Link}
+		res.Legacy = &legacy{Player: l.Player, MS: l.MS, Time: board.Time(l.MS), Date: l.Date, Source: l.Source, Link: l.Link, Lagrun: l.Lagrun}
 	}
 	return 200, res
 }
