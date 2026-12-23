@@ -9,7 +9,7 @@
 
 namespace game
 {
-    MOD(VARP, flagboards, 0, 0, 1);
+    MOD(VARP, flagboards, 0, 1, 1);
     MOD(FVARP, flagboardheight, 0, 40, 200); // above the flag's base
     MOD(FVARP, flagboardsize, 2.0f, 8.0f, 30.0f);
 

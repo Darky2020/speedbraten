@@ -1,11 +1,43 @@
 --- a/engine/3dgui.cpp
 +++ b/engine/3dgui.cpp
-@@ -655,6 +655,40 @@
+@@ -137,6 +137,7 @@
+                 y1 = cury - ((skiny[6]-skiny[1])-(skiny[3]-skiny[2]))*SKIN_SCALE-h,
+                 y2 = cury;
+             bool hit = tcurrent && windowhit==this && hitx>=x1 && hity>=y1 && hitx<x2 && hity<y2;
++            if(hit) sbui::classichot(this, x1, y1);
+             if(hit && (!guiclicktab || mousebuttons&G3D_DOWN)) 
+                 *tcurrent = tpos; //roll-over to switch tab
+             
+@@ -491,7 +492,7 @@
+                 py = y;
+             }
+ 
+-            if(hit) color = 0xFF0000;
++            if(hit) { color = 0xFF0000; sbui::classichot(this, x, y); }
+             text_(label, px, py, color, hit && actionon, hit);
+             if(hit && actionon)
+             {
+@@ -500,7 +501,7 @@
+                 else vnew = int((vnew*(hitx-x-FONTH/2))/(xsize-w));
+                 vnew += vmin;
+                 vnew = vmin < vmax ? clamp(vnew, vmin, vmax) : clamp(vnew, vmax, vmin);
+-                if(vnew != val) val = vnew;
++                if(vnew != val) { val = vnew; sbui::classicslide(vmax != vmin ? float(val - vmin)/(vmax - vmin) : 0); }
+             }
          }
-         rect_(curx, cury, w, h);
+     }
+@@ -550,6 +551,7 @@
+             bool hit = ishit(w, h);
+             if(hit) 
+             {
++                sbui::classichot(this, curx, cury);
+                 if(mousebuttons&G3D_DOWN) //mouse request focus
+                 {   
+                     if(fieldtype==FIELDKEY) e->clear();
+@@ -657,6 +659,40 @@
          hudshader->set();
-+    }
-+
+     }
+ 
 +    // a line of a picture's title, its bottom at y, smaller when it is wider than the picture
 +    float icontitleline_(const char *text, int x, float y, int width, float minscale, bool hit)
 +    {
@@ -38,10 +70,20 @@
 +        copystring(first, title, split + 2);
 +        float h = icontitleline_(title + split + 1, x, bottom, width, 0.38f, hit);
 +        icontitleline_(first, x, bottom - h, width, 0.38f, hit);
-     }
- 
++    }
++
      void icon_(Texture *t, bool overlaid, int x, int y, int size, bool hit, const char *title = NULL)
-@@ -679,7 +713,7 @@
+     {
+         float scale = float(size)/max(t->xs, t->ys); //scale and preserve aspect ratio
+@@ -664,6 +700,7 @@
+         x += int((size-xs)/2);
+         y += int((size-ys)/2);
+         const vec &color = hit ? vec(1, 0.5f, 0.5f) : (overlaid ? vec(1, 1, 1) : light);
++        if(hit) sbui::classichot(this, x, y);
+         glBindTexture(GL_TEXTURE_2D, t->id);
+         if(hit && actionon)
+         {
+@@ -679,7 +716,7 @@
              glBindTexture(GL_TEXTURE_2D, overlaytex->id);
              gle::color(light);
              rect_(x, y, xs, ys, 0);
@@ -50,20 +92,27 @@
          }
      }        
  
-@@ -1285,6 +1319,12 @@
- void g3d_resetcursor()
- {
+@@ -815,7 +852,7 @@
+         if(visible())
+         {
+             bool hit = ishit(w, FONTH);
+-            if(hit && clickable) color = 0xFF0000;	
++            if(hit && clickable) { color = 0xFF0000; sbui::classichot(this, curx, cury); }	
+             int x = curx;	
+             if(isvertical() && center) x += (xsize-w)/2;
+         
+@@ -1287,11 +1324,19 @@
      cursorx = cursory = 0.5f;
-+}
-+
+ }
+ 
 +void g3d_setcursor(float x, float y)
 +{
 +    cursorx = clamp(x, 0.0f, 1.0f);
 +    cursory = clamp(y, 0.0f, 1.0f);
- }
- 
++}
++
  FVARP(guisens, 1e-3f, 1, 1e3f);
-@@ -1292,6 +1332,8 @@
+ 
  bool g3d_movecursor(int dx, int dy)
  {
      if(!guis2d.length() || !hascursor) return false;
@@ -72,6 +121,22 @@
      const float CURSORSCALE = 500.0f;
      cursorx = max(0.0f, min(1.0f, cursorx+guisens*dx*(screenh/(screenw*CURSORSCALE))));
      cursory = max(0.0f, min(1.0f, cursory+guisens*dy/CURSORSCALE));
+@@ -1329,6 +1374,7 @@
+         {
+             if(on) { firstx = gui::hitx; firsty = gui::hity; }
+             mousebuttons |= (actionon=on) ? G3D_DOWN : G3D_UP;
++            sbui::classicpress(on);
+         }
+     } else if(!on && windowhit) cleargui(1);
+     return (guis2d.length() && hascursor) || (windowhit && !windowhit->gui2d);
+@@ -1399,6 +1445,7 @@
+     textinput(fieldmode!=FIELDSHOW, TI_GUI);
+     keyrepeat(fieldmode!=FIELDSHOW, KR_GUI);
+ 
++    sbui::classicframe(cursorx, cursory);
+     mousebuttons = 0;
+ }
+ 
 --- a/engine/command.cpp
 +++ b/engine/command.cpp
 @@ -194,17 +194,24 @@
@@ -229,6 +294,15 @@
      clearsleep(*clearoverrides!=0 || identflags&IDF_OVERRIDDEN);
 --- a/engine/console.cpp
 +++ b/engine/console.cpp
+@@ -45,6 +45,8 @@
+     vformatstring(buf, fmt, args, sizeof(buf));
+     mod::neutral_player_names::replacenames(buf, sizeof(buf)); //NEW
+     conline(type, buf);
++    extern void sbuiconline(int type, const char *line);
++    sbuiconline(type, buf);
+     logoutf("%s", buf);
+ }
+ 
 @@ -92,8 +92,8 @@
      }
  }
@@ -521,6 +595,15 @@
      if(!inbetweenframes && !force) return;
  
      if(!restore || force) stopsounds(); // stop sounds while loading
+@@ -193,7 +217,7 @@
+ {
+     if(!inbetweenframes && !force) return;
+ 
+-    if(!restore || force) stopsounds(); // stop sounds while loading
++    if(!restore) stopsounds(); // stop sounds while loading, not on the main menu redrawing its background
+ 
+     int w = screenw, h = screenh;
+     if(forceaspect) w = int(ceil(h*forceaspect));
 @@ -210,21 +234,25 @@
          lastw = w;
          lasth = h;
@@ -809,11 +892,16 @@
                  switch(event.button.button)
                  {
                      case SDL_BUTTON_LEFT: processkey(-1, event.button.state==SDL_PRESSED); break;
-@@ -1039,6 +1189,14 @@
+@@ -1039,6 +1189,19 @@
                  break;
  
              case SDL_MOUSEWHEEL:
 +            {
++#if SDL_VERSION_ATLEAST(2, 0, 18)
++                sbuiwheel(event.wheel.preciseY);
++#else
++                sbuiwheel(event.wheel.y);
++#endif
 +                rawevent raw(rawevent::WHEEL, event.wheel.timestamp);
 +                raw.dx = event.wheel.x;
 +                raw.dy = event.wheel.y;
@@ -824,7 +912,7 @@
                  if(event.wheel.y > 0) { processkey(-4, true); processkey(-4, false); }
                  else if(event.wheel.y < 0) { processkey(-5, true); processkey(-5, false); }
                  else if(event.wheel.x > 0) { processkey(-8, true); processkey(-8, false); }
-@@ -1052,6 +1210,9 @@
+@@ -1052,6 +1215,9 @@
  
  void swapbuffers(bool overlay)
  {
@@ -834,7 +922,7 @@
      recorder::capture(overlay);
      gle::disable();
      SDL_GL_SwapWindow(screen);
-@@ -1335,7 +1496,17 @@
+@@ -1335,7 +1501,17 @@
      return max(millis, totalmillis);
  }
  
@@ -852,7 +940,7 @@
  
  //NEW
  MODVARP(benchmarkframe, 0, 0, 1);
-@@ -1397,10 +1568,17 @@
+@@ -1397,10 +1573,17 @@
  
      int dedicated = 0;
      char *load = NULL, *initscript = NULL;
@@ -870,7 +958,7 @@
      // set log after home dir, but before anything else
      for(int i = 1; i<argc; i++) if(argv[i][0]=='-' && argv[i][1] == 'g')
      {
-@@ -1410,11 +1588,14 @@
+@@ -1410,11 +1593,14 @@
          break;
      }
      execfile("init.cfg", false);
@@ -885,7 +973,7 @@
              case 'r': /* compat, ignore */ break;
              case 'k':
              {
-@@ -1442,8 +1623,15 @@
+@@ -1442,8 +1628,15 @@
                  break;
              }
              case 'x': initscript = &argv[i][2]; break;
@@ -901,7 +989,7 @@
          else gameargs.add(argv[i]);
      }
      initing = NOT_INITING;
-@@ -1454,7 +1642,11 @@
+@@ -1454,7 +1647,11 @@
      {
          logoutf("init: sdl");
  
@@ -913,7 +1001,7 @@
  
  #ifdef SDL_VIDEO_DRIVER_X11
          SDL_version version;
-@@ -1502,8 +1694,10 @@
+@@ -1502,8 +1699,10 @@
      camera1 = player = game::iterdynents(0);
      emptymap(0, true, NULL, false);
  
@@ -924,7 +1012,7 @@
  
      mod::init(); //NEW
  
-@@ -1518,6 +1712,7 @@
+@@ -1518,6 +1717,7 @@
      defformatstring(gamecfgname, "data/game_%s.cfg", game::gameident());
      execfile(gamecfgname);
      if(game::savedservers()) execfile(game::savedservers(), false);
@@ -932,7 +1020,7 @@
  
      identflags |= IDF_PERSIST;
  
-@@ -1530,6 +1725,7 @@
+@@ -1530,6 +1730,7 @@
      }
      mod::chat::setupbinds();           //NEW
      mod::wcautocheckversion();         //NEW
@@ -940,7 +1028,7 @@
      execfile(game::autoexec(), false);
      loadhistory();                     //NEW
      mod::chat::init();                 //NEW
-@@ -1566,6 +1762,11 @@
+@@ -1566,6 +1767,11 @@
  
      mod::wcinfo(); //NEW
  
@@ -952,7 +1040,7 @@
      initmumble();
      resetfpshistory();
  
-@@ -1573,35 +1774,60 @@
+@@ -1573,35 +1779,60 @@
      ignoremousemotion();
  
      execfile(game::wcautoexec(), false); //NEW
@@ -1022,7 +1110,7 @@
  
          if(frames) updatefpshistory(elapsedtime);
          frames++;
-@@ -1610,20 +1836,29 @@
+@@ -1610,20 +1841,29 @@
          recomputecamera();
          updateparticles();
          updatesounds();
@@ -2468,6 +2556,22 @@
      }
  };
  
+@@ -807,7 +811,14 @@
+         Mix_Volume(chanid, chan.volume);
+         playing = expire >= 0 ? Mix_FadeInChannelTimed(chanid, slot.sample->chunk, loops, fade, expire) : Mix_FadeInChannel(chanid, slot.sample->chunk, loops, fade);
+     }
+-    else playing = expire >= 0 ? Mix_PlayChannelTimed(chanid, slot.sample->chunk, loops, expire) : Mix_PlayChannel(chanid, slot.sample->chunk, loops);
++    else
++    {
++        // the mixer can run between starting the chunk and syncchannel below, which would play a short sound
++        // at the volume of whatever last used this channel
++        Mix_Volume(chanid, chan.volume);
++        Mix_SetPanning(chanid, 255-chan.pan, chan.pan);
++        playing = expire >= 0 ? Mix_PlayChannelTimed(chanid, slot.sample->chunk, loops, expire) : Mix_PlayChannel(chanid, slot.sample->chunk, loops);
++    }
+     if(playing >= 0) syncchannel(chan); 
+     else freechannel(chanid);
+     return playing;
 --- a/engine/texture.cpp
 +++ b/engine/texture.cpp
 @@ -1,7 +1,11 @@
@@ -3803,7 +3907,17 @@
      bool allowmove(physent *d)
      {
          if(d->type!=ENT_PLAYER) return true;
-@@ -419,7 +477,7 @@
+@@ -397,6 +455,9 @@
+     {
+         if((d->state!=CS_ALIVE && d->state != CS_LAGGED && d->state != CS_SPAWNING) || intermission) return;
+ 
++        extern int practiceinvincible;
++        if(local && d == player1 && practiceinvincible && !isconnected(false, false)) damage = 0;
++
+         if(local) damage = d->dodamage(damage);
+         else if(actor==player1) return;
+ 
+@@ -419,7 +480,7 @@
  
          if(d->health<=0) { if(local) killed(d, actor); }
          else if(d==h) playsound(S_PAIN6);
@@ -3812,7 +3926,7 @@
      }
  
      VARP(deathscore, 0, 1, 1);
-@@ -441,14 +499,14 @@
+@@ -441,14 +502,14 @@
              d->attacking = false;
              //d->pitch = 0;
              d->roll = 0;
@@ -3830,15 +3944,14 @@
          }
      }
  
-@@ -649,15 +707,35 @@
-     }
+@@ -650,14 +711,34 @@
  
      VARP(showmodeinfo, 0, 1, 1);
-+
+ 
 +    // Non-zero forces the gameplay RNG seed, e.g. for reproducible test runs.
 +    VAR(fixedgameseed, 0, 0, INT_MAX);
 +    uint gameseed = 0;
- 
++
 +    void seedgame()
 +    {
 +        gameseed = fixedgameseed ? uint(fixedgameseed) : (uint(time(NULL)) * 2654435761U) ^ cosmeticrandom();
@@ -3866,7 +3979,7 @@
  
          clearteaminfo();
  
-@@ -673,6 +751,7 @@
+@@ -673,6 +754,7 @@
              d->maxhealth = 100;
              d->lifesequence = -1;
              d->respawned = d->suicided = -2;
@@ -3874,7 +3987,7 @@
              d->teamkills = 0;
          }
  
-@@ -723,8 +802,12 @@
+@@ -723,8 +805,12 @@
          ai::clearwaypoints(true);
  
          respawnent = -1; // so we don't respawn at an old spot
@@ -3887,10 +4000,11 @@
          entities::resetspawns();
          copystring(clientmap, name ? name : "");
  
-@@ -796,6 +879,15 @@
+@@ -795,6 +881,15 @@
+         if(i<movables.length()) return (dynent *)movables[i];
          return NULL;
      }
- 
++
 +    // position in iterdynents order, -1 for none
 +    int dynentindex(const physent *d)
 +    {
@@ -3899,11 +4013,10 @@
 +    }
 +
 +    dynent *dynentat(int i) { return i >= 0 ? iterdynents(i) : NULL; }
-+
+ 
      bool duplicatename(fpsent *d, const char *name = NULL, const char *alt = NULL)
      {
-         if(!name) name = d->name;
-@@ -871,7 +963,7 @@
+@@ -871,7 +966,7 @@
          else if(d->type==ENT_AI) suicidemonster((monster *)d);
          else if(d->type==ENT_INANIMATE) suicidemovable((movable *)d);
      }
@@ -3912,7 +4025,7 @@
  
      bool needminimap() { return m_ctf || m_protect || m_hold || m_capture || m_collect; }
  
-@@ -1160,11 +1252,21 @@
+@@ -1160,11 +1255,21 @@
  
          if(!m_edit && !m_sp)
          {
@@ -3935,7 +4048,7 @@
      //NEW
  
      MODVARP(showtimeleft, 0, 1, 1);
-@@ -1516,6 +1618,7 @@
+@@ -1516,6 +1621,7 @@
      const char *savedconfig() { return "config.cfg"; }
      const char *restoreconfig() { return "restore.cfg"; }
      const char *defaultconfig() { return "data/defaults.cfg"; }
@@ -3957,7 +4070,27 @@
  #define m_noammo       (m_check(gamemode, M_NOAMMO|M_NOITEMS))
  #define m_insta        (m_check(gamemode, M_INSTA))
  #define m_tactics      (m_check(gamemode, M_TACTICS))
-@@ -497,8 +500,8 @@
+@@ -374,8 +377,10 @@
+     int ammo[NUMGUNS];
+     int aitype, skill;
+ 
+-    fpsstate() : maxhealth(100), aitype(AI_NONE), skill(0) {}
++    bool practicegiven; // holds a practice loadout, until the next spawn
+ 
++    fpsstate() : maxhealth(100), aitype(AI_NONE), skill(0), practicegiven(false) {}
++
+     void baseammo(int gun, int k = 2, int scale = 1)
+     {
+         ammo[gun] = (itemstats[gun-GUN_SG].add*k)/scale;
+@@ -437,6 +442,7 @@
+ 
+     void respawn()
+     {
++        practicegiven = false;
+         maxhealth = 100;
+         health = maxhealth;
+         armour = 0;
+@@ -497,8 +503,8 @@
          {
              armourtype = A_BLUE;
              armour = 50;
@@ -3968,7 +4101,7 @@
          }
          else if(m_sp)
          {
-@@ -556,7 +559,8 @@
+@@ -556,7 +562,8 @@
      int lasttaunt;
      int lastpickup, lastpickupmillis, lastbase, lastrepammo, flagpickup, tokens;
      vec lastcollect;
@@ -3978,7 +4111,7 @@
      editinfo *edit;
      float deltayaw, deltapitch, deltaroll, newyaw, newpitch, newroll;
      int smoothmillis;
-@@ -568,7 +572,7 @@
+@@ -568,7 +575,7 @@
  
      vec muzzle;
  
@@ -3987,7 +4120,7 @@
      {
          name[0] = origname[0] = team[0] = info[0] = 0; //NEW added origname
          //NEW
-@@ -605,6 +609,7 @@
+@@ -605,6 +612,7 @@
          vec push(dir);
          push.mul((actor==this && guns[gun].exprad ? EXP_SELFPUSH : 1.0f)*guns[gun].hitpush*damage/weight);
          vel.add(push);
@@ -3995,7 +4128,7 @@
      }
  
      void stopattacksound()
-@@ -696,10 +701,12 @@
+@@ -696,10 +704,12 @@
      extern void preloadentities();
      extern void renderentities();
      extern void resettriggers();
@@ -4008,7 +4141,7 @@
      extern void spawnitems(bool force = false);
      extern void putitems(packetbuf &p);
      extern void setspawn(int i, bool on);
-@@ -711,6 +718,8 @@
+@@ -711,6 +721,8 @@
      extern void repammo(fpsent *d, int type, bool local = true);
  }
  
@@ -4017,7 +4150,7 @@
  namespace game
  {
      struct clientmode
-@@ -796,6 +805,7 @@
+@@ -796,6 +808,7 @@
      extern time_t gametimestamp; //NEW
      extern int mapstart; //NEW
      extern bool connected, remote, demoplayback;
@@ -4025,7 +4158,7 @@
      extern ENetAddress demoserver; //NEW
      extern string servdesc;
      extern vector<uchar> messages;
-@@ -811,6 +821,9 @@
+@@ -811,6 +824,9 @@
      extern void sendmapinfo();
      extern void stopdemo();
      extern void changemap(const char *name, int mode);
@@ -4035,7 +4168,7 @@
      extern void forceintermission();
      extern void c2sinfo(bool force = false);
      extern void sendposition(fpsent *d, bool reliable = false);
-@@ -821,9 +834,12 @@
+@@ -821,9 +837,12 @@
      extern vector<monster *> monsters;
  
      extern void clearmonsters();
@@ -4048,7 +4181,7 @@
      extern void rendermonsters();
      extern void suicidemonster(monster *m);
      extern void hitmonster(int damage, monster *m, fpsent *at, const vec &vel, int gun);
-@@ -836,8 +852,10 @@
+@@ -836,8 +855,10 @@
      extern vector<movable *> movables;
  
      extern void clearmovables();
@@ -4059,7 +4192,7 @@
      extern void rendermovables();
      extern void suicidemovable(movable *m);
      extern void hitmovable(int damage, movable *m, fpsent *at, const vec &vel, int gun);
-@@ -854,16 +872,19 @@
+@@ -854,16 +875,19 @@
      extern bool intersect(dynent *d, const vec &from, const vec &to, float &dist = intersectdist);
      extern dynent *intersectclosest(const vec &from, const vec &to, fpsent *at, float &dist = intersectdist);
      extern void clearbouncers();
@@ -4079,7 +4212,7 @@
      extern void gunselect(int gun, fpsent *d);
      extern void weaponswitch(fpsent *d);
      extern void avoidweapons(ai::avoidset &obstacles, float radius);
-@@ -895,6 +916,7 @@
+@@ -895,6 +919,7 @@
      extern void moveragdolls();
      extern void changedplayermodel();
      extern const playermodelinfo &getplayermodelinfo(fpsent *d);
@@ -4087,7 +4220,7 @@
      extern int chooserandomplayermodel(int seed);
      extern void swayhudgun(int curtime);
      extern vec hudgunorigin(int gun, const vec &from, const vec &to, fpsent *d);
-@@ -910,6 +932,14 @@
+@@ -910,12 +935,25 @@
      extern const char *getdemofile(const char *file, bool init);
      extern void forcemap(const char *map, int mode);
      extern void forcepaused(bool paused);
@@ -4100,9 +4233,12 @@
 +    extern void snapstate(snapio &s);
 +    extern void forcenextracerules(int on);
      extern void forcegamespeed(int speed);
++    extern void practiceinvincible(bool on);
++    // vals: health, armour, armour type, quad seconds, then ammo from GUN_SG to GUN_PISTOL
++    extern void practicegive(const int *vals);
      extern void hashpassword(int cn, int sessionid, const char *pwd, char *result, int maxlen = MAXSTRLEN);
      extern int msgsizelookup(int msg);
-@@ -917,5 +947,7 @@
+     extern bool serveroption(const char *arg);
      extern bool delayspawn(int type);
  }
  
@@ -4354,7 +4490,34 @@
          if(gamespeed==val) return;
          gamespeed = val;
          sendf(-1, 1, "riii", N_GAMESPEED, gamespeed, ci ? ci->clientnum : -1);
-@@ -1900,7 +1968,7 @@
+@@ -1389,6 +1457,26 @@
+     void forcegamespeed(int speed)
+     {
+         changegamespeed(speed);
++    }
++
++    // practice aids for the player of a local game: no damage, and a given loadout
++    static bool invincibleon = false;
++    void practiceinvincible(bool on) { invincibleon = on; }
++
++    void practicegive(const int *vals)
++    {
++        loopv(clients)
++        {
++            clientinfo *ci = clients[i];
++            if(!ci->local || ci->state.aitype != AI_NONE) continue;
++            gamestate &gs = ci->state;
++            gs.health = vals[0];
++            gs.maxhealth = max(100, vals[0]);
++            gs.armour = vals[1];
++            gs.armourtype = vals[2];
++            gs.quadmillis = vals[3]*1000;
++            loopj(GUN_PISTOL - GUN_SG + 1) gs.ammo[GUN_SG + j] = vals[4 + j];
++        }
+     }
+ 
+     int scaletime(int t) { return t*gamespeed; }
+@@ -1900,7 +1988,7 @@
          sendstring(smapname, p);
          putint(p, gamemode);
          putint(p, notgotitems ? 1 : 0);
@@ -4363,7 +4526,7 @@
          {
              putint(p, N_TIMEUP);
              putint(p, gamemillis < gamelimit && !interm ? max((gamelimit - gamemillis)/1000, 1) : 0);
-@@ -2065,8 +2133,13 @@
+@@ -2065,8 +2153,13 @@
          aiman::clearai();
  
          gamemode = mode;
@@ -4378,7 +4541,7 @@
          interm = 0;
          nextexceeded = 0;
          copystring(smapname, s);
-@@ -2082,22 +2155,36 @@
+@@ -2082,22 +2175,36 @@
  
          if(!m_mp(gamemode)) kicknonlocalclients(DISC_LOCAL);
  
@@ -4419,7 +4582,7 @@
              if(m_mp(gamemode) && ci->state.state!=CS_SPECTATOR) sendspawn(ci);
          }
  
-@@ -2116,6 +2203,21 @@
+@@ -2116,6 +2223,21 @@
          if(smode) smode->setup();
      }
  
@@ -4441,15 +4604,16 @@
      void rotatemap(bool next)
      {
          if(!maprotations.inrange(curmaprotation))
-@@ -2285,6 +2387,7 @@
+@@ -2285,6 +2407,8 @@
      void dodamage(clientinfo *target, clientinfo *actor, int damage, int gun, const vec &hitpush = vec(0, 0, 0))
      {
          gamestate &ts = target->state;
 +        if(target==actor && raceruleson) damage = 0;
++        if(invincibleon && target->local && target->state.aitype == AI_NONE) damage = 0;
          ts.dodamage(damage);
          if(target!=actor && !isteam(target->team, actor->team)) actor->state.damage += damage;
          sendf(-1, 1, "ri6", N_DAMAGE, target->clientnum, actor->clientnum, damage, ts.armour, ts.health);
-@@ -2386,7 +2489,7 @@
+@@ -2386,7 +2510,7 @@
      {
          gamestate &gs = ci->state;
          int wait = millis - gs.lastshot;
@@ -4458,7 +4622,7 @@
             wait<gs.gunwait ||
             gun<GUN_FIST || gun>GUN_PISTOL ||
             gs.ammo[gun]<=0 || (guns[gun].range && from.dist(to) > guns[gun].range + 1))
-@@ -2515,7 +2618,7 @@
+@@ -2515,7 +2639,7 @@
                              sents[i].spawned = true;
                              sendf(-1, 1, "ri2", N_ITEMSPAWN, i);
                          }
@@ -4467,7 +4631,7 @@
                          {
                              sendf(-1, 1, "ri2", N_ANNOUNCE, sents[i].type);
                          }
-@@ -2550,7 +2653,7 @@
+@@ -2550,7 +2674,7 @@
              {
                  if(demorecord) enddemorecord();
                  interm = -1;
@@ -4476,7 +4640,7 @@
              }
          }
  
-@@ -2582,6 +2685,11 @@
+@@ -2582,6 +2706,11 @@
      void checkmaps(int req = -1)
      {
          if(m_edit || !smapname[0]) return;
@@ -4488,7 +4652,7 @@
          vector<crcinfo> crcs;
          int total = 0, unsent = 0, invalid = 0;
          if(mcrc) crcs.add(crcinfo(mcrc, clients.length() + 1));
-@@ -2961,8 +3069,9 @@
+@@ -2961,8 +3090,9 @@
          if(mastermode>=MM_LOCKED) ci->state.state = CS_SPECTATOR;
          ci->state.lasttimeplayed = lastmillis;
  
@@ -4499,7 +4663,7 @@
  
          sendwelcome(ci);
          if(restorescore(ci)) sendresume(ci);
-@@ -3837,5 +3946,7 @@
+@@ -3837,5 +3967,7 @@
      }
  
      #include "aiman.h"

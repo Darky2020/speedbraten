@@ -48,8 +48,18 @@ namespace game
         if(id) setfvarchecked(id, val);
     }
 
+    bool hudpreview = false;
+    float hudpreviewarea[4] = { 1, 1, 0, 0 };
+
     void hudeditarea(const char *name, float x0, float y0, float x1, float y1)
     {
+        if(hudpreview)
+        {
+            float *a = hudpreviewarea;
+            if(a[0] > a[2]) { a[0] = x0; a[1] = y0; a[2] = x1; a[3] = y1; }
+            else { a[0] = min(a[0], x0); a[1] = min(a[1], y0); a[2] = max(a[2], x1); a[3] = max(a[3], y1); }
+            return;
+        }
         if(!hudediting) return;
         loopv(drawing) if(!strcmp(drawing[i].name, name))
         {
@@ -91,8 +101,17 @@ namespace game
         return NULL;
     }
 
+    // opened from the main menu on a map loaded for the purpose, left again on close
+    static const char * const HUDEDITMAP = "forge";
+    static bool hudeditownmap = false;
+
     static void closehudedit()
     {
+        if(hudeditownmap)
+        {
+            hudeditownmap = false;
+            if(connected && !remote && !strcmp(getclientmap(), HUDEDITMAP)) execute("disconnect; settings");
+        }
         hudediting = false;
         grabbed = NULL;
         scaling = false;
@@ -104,7 +123,14 @@ namespace game
     ICOMMAND(hudedit, "", (),
     {
         if(hudediting) { closehudedit(); return; }
-        if(const char *why = hudeditblocked()) { conoutf(CON_ERROR, "%s", why); return; }
+        if(!connected)
+        {
+            server::forcenextflagrun(1);
+            changemap(HUDEDITMAP, 11);
+            if(!connected) return;
+            hudeditownmap = true;
+        }
+        if(const char *why = hudeditblocked()) { hudeditownmap = false; conoutf(CON_ERROR, "%s", why); return; }
         hudediting = true;
         cursorx = cursory = 0.5f;
     });
@@ -156,7 +182,8 @@ namespace game
                 if(isdown) if(const char *name = hudhover()) hudset(name, "scale", hudget(name, "scale")*(code == -4 ? 1.08f : 1/1.08f));
                 return true;
         }
-        return code < 0;
+        // on its own map the player stays put: walking into the flag would start a run and close the editor
+        return code < 0 || hudeditownmap;
     }
 
     void drawhudedit(int w, int h)

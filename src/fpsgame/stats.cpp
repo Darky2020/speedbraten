@@ -29,6 +29,8 @@ namespace game
     void statsrenamesplitset(const char *map, const char *kind, const char *from, const char *to) {}
     void statsrunsummary(const char *map, const char *kind, int mode, bool segmented, runsummary &out) { out = runsummary(); }
     void statsplayedmaps(const char *kind, int mode, vector<char *> &out) {}
+    void statsmaplines(vector<statsmapline> &out) {}
+    void statspoints(const char *map, const char *kind, int mode, vector<statspoint> &out) {}
     int statssidebest(const char *map, const char *kind, int mode, bool segmented, int side) { return -1; }
     void statssetghost(const char *map, const char *kind, int mode, const char *source, const char *file, const char *label) {}
 #else
@@ -417,6 +419,47 @@ namespace game
         bindtext(st, 1, kind);
         sqlite3_bind_int(st, 2, boardmode(kind, mode));
         while(sqlite3_step(st) == SQLITE_ROW) out.add(newstring((const char *)sqlite3_column_text(st, 0)));
+        sqlite3_finalize(st);
+    }
+
+    void statsmaplines(vector<statsmapline> &out)
+    {
+        sqlite3_stmt *st = prepare("SELECT map, kind, " BOARDMODEOF("") ", SUM(splices = 0), SUM(finished AND splices = 0),"
+                                   "  MIN(CASE WHEN finished AND NOT assisted AND splices = 0 THEN runtime END), MAX(date), SUM(ticks) "
+                                   "FROM attempts GROUP BY map, kind, " BOARDMODEOF(""));
+        if(!st) return;
+        while(sqlite3_step(st) == SQLITE_ROW)
+        {
+            statsmapline &m = out.add();
+            copystring(m.map, (const char *)sqlite3_column_text(st, 0));
+            copystring(m.kind, (const char *)sqlite3_column_text(st, 1));
+            m.mode = sqlite3_column_int(st, 2);
+            m.runs = sqlite3_column_int(st, 3);
+            m.finished = sqlite3_column_int(st, 4);
+            m.pb = sqlite3_column_type(st, 5) != SQLITE_NULL ? sqlite3_column_int(st, 5) : -1;
+            m.last = sqlite3_column_int64(st, 6);
+            m.playedms = sqlite3_column_int64(st, 7)*SIMTICK;
+        }
+        sqlite3_finalize(st);
+    }
+
+    void statspoints(const char *map, const char *kind, int mode, vector<statspoint> &out)
+    {
+        sqlite3_stmt *st = prepare("SELECT id, runtime, COALESCE(side, 0), date, replay IS NOT NULL AND replay != '' FROM attempts "
+                                   "WHERE map = ? AND kind = ? AND " BOARDMODEOF("") " = ? AND finished AND NOT assisted AND splices = 0 AND runtime > 0 ORDER BY date, id");
+        if(!st) return;
+        bindtext(st, 1, map);
+        bindtext(st, 2, kind);
+        sqlite3_bind_int(st, 3, boardmode(kind, mode));
+        while(sqlite3_step(st) == SQLITE_ROW)
+        {
+            statspoint &p = out.add();
+            p.id = sqlite3_column_int(st, 0);
+            p.runtime = sqlite3_column_int(st, 1);
+            p.side = sqlite3_column_int(st, 2);
+            p.date = sqlite3_column_int64(st, 3);
+            p.replay = sqlite3_column_int(st, 4) != 0;
+        }
         sqlite3_finalize(st);
     }
 
@@ -872,6 +915,23 @@ namespace game
         replayinfo info;
         if(!readreplay(attemptlist[*i].replay, &run, info)) { conoutf(CON_ERROR, "could not read %s", attemptlist[*i].replay); return; }
         viewinputrun(run, attemptlist[*i].replay);
+    });
+
+    // statsplayid id: watches the replay of the attempt with that id
+    ICOMMAND(statsplayid, "i", (int *id),
+    {
+        if(multiplayer(false)) return;
+        sqlite3_stmt *st = prepare("SELECT replay FROM attempts WHERE id = ?");
+        if(!st) return;
+        sqlite3_bind_int(st, 1, *id);
+        string file = "";
+        if(sqlite3_step(st) == SQLITE_ROW && sqlite3_column_type(st, 0) != SQLITE_NULL) copystring(file, (const char *)sqlite3_column_text(st, 0));
+        sqlite3_finalize(st);
+        if(!file[0]) return;
+        inputrun run;
+        replayinfo info;
+        if(!readreplay(file, &run, info)) { conoutf(CON_ERROR, "could not read %s", file); return; }
+        viewinputrun(run, file);
     });
 
     // statsaverage map kind mode: the average of a category's last 10 finished normal runs, "" without any

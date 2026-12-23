@@ -137,6 +137,7 @@ struct gui : g3d_gui
                 y1 = cury - ((skiny[6]-skiny[1])-(skiny[3]-skiny[2]))*SKIN_SCALE-h,
                 y2 = cury;
             bool hit = tcurrent && windowhit==this && hitx>=x1 && hity>=y1 && hitx<x2 && hity<y2;
+            if(hit) sbui::classichot(this, x1, y1);
             if(hit && (!guiclicktab || mousebuttons&G3D_DOWN)) 
                 *tcurrent = tpos; //roll-over to switch tab
             
@@ -491,7 +492,7 @@ struct gui : g3d_gui
                 py = y;
             }
 
-            if(hit) color = 0xFF0000;
+            if(hit) { color = 0xFF0000; sbui::classichot(this, x, y); }
             text_(label, px, py, color, hit && actionon, hit);
             if(hit && actionon)
             {
@@ -500,7 +501,7 @@ struct gui : g3d_gui
                 else vnew = int((vnew*(hitx-x-FONTH/2))/(xsize-w));
                 vnew += vmin;
                 vnew = vmin < vmax ? clamp(vnew, vmin, vmax) : clamp(vnew, vmax, vmin);
-                if(vnew != val) val = vnew;
+                if(vnew != val) { val = vnew; sbui::classicslide(vmax != vmin ? float(val - vmin)/(vmax - vmin) : 0); }
             }
         }
     }
@@ -550,6 +551,7 @@ struct gui : g3d_gui
             bool hit = ishit(w, h);
             if(hit) 
             {
+                sbui::classichot(this, curx, cury);
                 if(mousebuttons&G3D_DOWN) //mouse request focus
                 {   
                     if(fieldtype==FIELDKEY) e->clear();
@@ -693,6 +695,7 @@ struct gui : g3d_gui
         x += int((size-xs)/2);
         y += int((size-ys)/2);
         const vec &color = hit ? vec(1, 0.5f, 0.5f) : (overlaid ? vec(1, 1, 1) : light);
+        if(hit) sbui::classichot(this, x, y);
         glBindTexture(GL_TEXTURE_2D, t->id);
         if(hit && actionon)
         {
@@ -844,7 +847,7 @@ struct gui : g3d_gui
         if(visible())
         {
             bool hit = ishit(w, FONTH);
-            if(hit && clickable) color = 0xFF0000;	
+            if(hit && clickable) { color = 0xFF0000; sbui::classichot(this, curx, cury); }	
             int x = curx;	
             if(isvertical() && center) x += (xsize-w)/2;
         
@@ -1366,6 +1369,7 @@ bool g3d_windowhit(bool on, bool act)
         {
             if(on) { firstx = gui::hitx; firsty = gui::hity; }
             mousebuttons |= (actionon=on) ? G3D_DOWN : G3D_UP;
+            sbui::classicpress(on);
         }
     } else if(!on && windowhit) cleargui(1);
     return (guis2d.length() && hascursor) || (windowhit && !windowhit->gui2d);
@@ -1436,6 +1440,7 @@ void g3d_render2d()
     textinput(fieldmode!=FIELDSHOW, TI_GUI);
     keyrepeat(fieldmode!=FIELDSHOW, KR_GUI);
 
+    sbui::classicframe(cursorx, cursory);
     mousebuttons = 0;
 }
 

@@ -1027,8 +1027,20 @@ func TestLobbyStats(t *testing.T) {
 		t.Fatalf("run time %+v", s)
 	}
 
-	// a joiner gets everyone's numbers
+	// players outside the lobby see the numbers too, and so does one connecting later
 	l := b.expectLobby()
+	if s := b.expectStat(a.id); s.pb != 15001 || s.running != 0 {
+		t.Fatalf("outside the lobby, on create %+v", s)
+	}
+	if s := b.expectStat(a.id); s.running != 1 || s.ms != 4200 {
+		t.Fatalf("outside the lobby, run time %+v", s)
+	}
+	late := f.connect(newKey(), "3.3.3.3", "carol")
+	if s := late.expectStat(a.id); s.running != 1 || s.ms != 4200 || s.pb != 15001 {
+		t.Fatalf("connecting later saw %+v", s)
+	}
+
+	// a joiner gets everyone's numbers
 	var jw writer
 	jw.u(l.id)
 	b.send(MsgLobbyJoin, jw.b)

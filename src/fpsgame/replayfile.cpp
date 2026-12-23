@@ -118,7 +118,7 @@ namespace game
     {
         "", "respawn", "respawnnow", "speedrunrespawn", "suicide", "taunt", "dropflag", "setspawnat", "clearspawnat",
         "nextweapon", "setweapon", "weapon", "cycleweapon", "addbot", "delbot", "botlimit", "botbalance",
-        "cleargui", "clearmapguis", "team"
+        "cleargui", "clearmapguis", "team", "practicegive"
     };
 
     // arguments that can't run other commands or read variables
@@ -1279,18 +1279,20 @@ namespace game
             v.check(cleanstart || life, "start", cleanstart ? "map start" : life ? "life start" : "starts from a saved state");
         }
 
-        int settings = 0, free = 0, sourced = 0, unbacked = 0, slowmo = 0;
+        int settings = 0, free = 0, sourced = 0, unbacked = 0, slowmo = 0, invincible = 0, gives = 0;
         long long pausedus = 0;
         int speedmin = 100, speedmax = 100, fixed = 0, timed = 0;
         loopvk(run.attempts)
         {
             const inputattempt &a = *run.attempts[k];
             loopv(a.settings) if(!strcmp(a.settings[i].name, "slowmosp") && a.settings[i].value) slowmo = 1;
+            loopv(a.settings) if(!strcmp(a.settings[i].name, "practiceinvincible") && a.settings[i].value) invincible = 1;
             loopv(a.events)
             {
                 const inputevent &e = a.events[i];
                 if(e.type == INPUT_SETTING && e.source != INPUTSRC_MAP) settings++;
                 if(e.type == INPUT_COMMAND && e.arg) free++;
+                if(e.type == INPUT_COMMAND && e.cmd && !strncmp(e.cmd, "practicegive", 12)) gives++;
                 if(e.source == INPUTSRC_KEY || e.source == INPUTSRC_MOUSE)
                 {
                     sourced++;
@@ -1324,6 +1326,11 @@ namespace game
         }
         slowmo = slowmo || tellvalue(run, "fEAT", "slowmosp", 0);
         v.check(!slowmo, "slow motion", slowmo ? "slowmosp on" : "off");
+        invincible = invincible || tellvalue(run, "fEAT", "invincible", 0);
+        v.check(!invincible, "invincible", invincible ? "on" : "off");
+        gives = max(gives, int(tellvalue(run, "fEAT", "loadout", 0)));
+        formatstring(d, "%d", gives);
+        v.check(!gives, "loadout", d);
         fixed = max(fixed, int(tellvalue(run, "pROV", "fixedframe", 0)));
         formatstring(d, "%d", fixed);
         v.check(!fixed, "fixedframe", d);
@@ -1549,7 +1556,7 @@ namespace game
     ICOMMAND(replayprefixcheck, "s", (char *file), intret(replayprefixcheck(file) ? 1 : 0));
 
     MOD(VARP, replayautosave, 0, 1, 1);
-    MOD(VARP, replaymaxunfinished, 0, 20, 1000);
+    MOD(VARP, replaymaxunfinished, 0, 200, 1000);
 
     static void formatrunfilename(char *dst, int ms)
     {
@@ -2449,8 +2456,69 @@ namespace game
         return true;
     }
 
+    // The cache is kept between sessions in replays/headers.cache: a line per file, tab-separated,
+    // with the stamp the header was read at. A changed format line drops the whole file.
+    static const char * const HEADERCACHE = "replays/headers.cache", * const HEADERCACHEFORMAT = "sbrheaders 1";
+    static bool headercacheloaded = false, headercachedirty = false;
+
+    static void cachefield(stream *f, const char *s)
+    {
+        f->putchar('\t');
+        for(; *s; s++) f->putchar(*s == '\t' || *s == '\n' || *s == '\r' ? ' ' : *s);
+    }
+
+    static void loadheadercache()
+    {
+        if(headercacheloaded) return;
+        headercacheloaded = true;
+        stream *f = openrawfile(path(HEADERCACHE, true), "r");
+        if(!f) return;
+        char line[4096];
+        bool format = f->getline(line, sizeof(line)) && !strncmp(line, HEADERCACHEFORMAT, strlen(HEADERCACHEFORMAT)) && (line[strlen(HEADERCACHEFORMAT)] == '\n' || !line[strlen(HEADERCACHEFORMAT)]);
+        while(format && f->getline(line, sizeof(line)))
+        {
+            line[strcspn(line, "\r\n")] = '\0';
+            const char *fields[21];
+            int n = 0;
+            for(char *p = line; n < 21;)
+            {
+                fields[n++] = p;
+                char *tab = strchr(p, '\t');
+                if(!tab) break;
+                *tab = '\0';
+                p = tab + 1;
+            }
+            if(n != 21 || !fields[0][0] || replaycache.access(fields[0])) continue;
+            replaycacheentry &c = replaycache[newstring(fields[0])];
+            c.size = strtoll(fields[1], NULL, 10);
+            c.mtime = strtoll(fields[2], NULL, 10);
+            c.ok = atoi(fields[3]) != 0;
+            c.verdictread = false;
+            c.verdict[0] = '\0';
+            replayinfo &r = c.info;
+            r.version = atoi(fields[4]);
+            r.simversion = atoi(fields[5]);
+            r.date = uint(strtoul(fields[6], NULL, 10));
+            copystring(r.client, fields[7]);
+            copystring(r.player, fields[8]);
+            copystring(r.map, fields[9]);
+            copystring(r.server, fields[10]);
+            r.mode = atoi(fields[11]);
+            r.flagrun = atoi(fields[12]);
+            r.race = atoi(fields[13]);
+            r.splices = atoi(fields[14]);
+            r.finished = atoi(fields[15]);
+            r.runtime = atoi(fields[16]);
+            r.ticks = atoi(fields[17]);
+            r.maps = atoi(fields[18]);
+            r.started = atoi(fields[19]);
+        }
+        delete f;
+    }
+
     static replaycacheentry *cachedreplay(const char *file)
     {
+        loadheadercache();
         long long size, mtime;
         if(!filestamp(file, size, mtime)) return NULL;
         replaycacheentry *c = replaycache.access(file);
@@ -2463,12 +2531,16 @@ namespace game
         sbr2::reader rd;
         int len;
         c->ok = readreplayheaders(file, rd, c->info, len);
+        headercachedirty = true;
         return c;
     }
     static vector<uchar> replaylistkeys;
 
     MOD(SVARP, replayfilter, "");
     MOD(VARP, replaysort, 0, 0, 1);
+    // a column the browser's list is sorted by instead: 0 none (replaysort), 1 map, 2 date, 3 run time, 4 length, 5 size
+    MOD(VARP, replaysortkey, 0, 0, 5);
+    MOD(VARP, replaysortdesc, 0, 0, 1);
     MOD(VARP, replayfilterkind, 0, 0, 4);   // 0 all, 1 sp, 2 dmsp, 3 flagrun, 4 race
     MOD(VARP, replayfilterresult, 0, 0, 2); // 0 all, 1 finished, 2 unfinished
     MOD(VARP, replayfilterseg, 0, 0, 1);
@@ -2530,31 +2602,46 @@ namespace game
         return false;
     }
 
-    static void scanreplaydir(bool kept)
+    // The replay folders as last listed; their headers are checked against the files a few at a
+    // time (replaylistload), and the browser's list is filtered and sorted from them (replayrefilter).
+    struct listedreplay { char *file; bool kept; };
+    static vector<listedreplay> listedreplays;
+    static int listedchecked = 0;
+
+    static void saveheadercache()
     {
-        vector<char *> files;
-        listreplays(kept, files);
-        loopv(files)
+        if(!headercachedirty) return;
+        headercachedirty = false;
+        stream *f = openrawfile(path(HEADERCACHE, true), "w");
+        if(!f) return;
+        f->printf("%s\n", HEADERCACHEFORMAT);
+        loopv(listedreplays)
         {
-            replayentry e;
-            copystring(e.file, files[i]);
-            replaycacheentry *c = cachedreplay(e.file);
-            if(!c || !c->ok || !containsnocase(c->info.map, replayfilter) || !replaylisted(c->info, kept)) continue;
-            e.info = c->info;
-            e.size = int(c->size);
-            e.pb = listedin(pbfiles, e.file);
-            e.assisted = listedin(assistedfiles, e.file);
-            if(replayfilterpb && !e.pb) continue;
-            if(replayfilterassisted && e.assisted != (replayfilterassisted == 2)) continue;
-            e.kept = kept;
-            replaylist.add(e);
+            const char *file = listedreplays[i].file;
+            replaycacheentry *c = replaycache.access(file);
+            if(!c) continue;
+            const replayinfo &r = c->info;
+            f->printf("%s\t%lld\t%lld\t%d\t%d\t%d\t%u", file, c->size, c->mtime, c->ok ? 1 : 0, r.version, r.simversion, r.date);
+            cachefield(f, r.client);
+            cachefield(f, r.player);
+            cachefield(f, r.map);
+            cachefield(f, r.server);
+            f->printf("\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t\n", r.mode, r.flagrun, r.race, r.splices, r.finished, r.runtime, r.ticks, r.maps, r.started);
         }
-        files.deletearrays();
+        delete f;
     }
 
-    ICOMMAND(replayscan, "", (),
+    void replaylistbegin()
     {
-        replaylist.setsize(0);
+        loopv(listedreplays) delete[] listedreplays[i].file;
+        listedreplays.setsize(0);
+        listedchecked = 0;
+        loopk(2)
+        {
+            vector<char *> files;
+            listreplays(k != 0, files);
+            loopv(files) { listedreplay &l = listedreplays.add(); l.file = files[i]; l.kept = k != 0; }
+        }
         replaylistkeys.setsize(0);
         loadwitnesskeys(NULL, replaylistkeys);
         // the trusted keys may have changed since the verdicts were read
@@ -2563,10 +2650,105 @@ namespace game
         statspbreplays(pbfiles);
         assistedfiles.deletearrays();
         statsassistedreplays(assistedfiles);
-        scanreplaydir(false);
-        scanreplaydir(true);
-        replaylist.sort(replaysort ? fasterreplay : newerreplay);
-        intret(replaylist.length());
+    }
+
+    // checks listed files against the cache for about ms (all of them when ms is 0, none when it is
+    // negative); returns how many are left
+    int replaylistload(int ms)
+    {
+        int start = int(SDL_GetTicks());
+        while(ms >= 0 && listedchecked < listedreplays.length())
+        {
+            cachedreplay(listedreplays[listedchecked++].file);
+            if(ms > 0 && int(SDL_GetTicks()) - start >= ms) break;
+        }
+        int left = listedreplays.length() - listedchecked;
+        if(!left) saveheadercache();
+        return left;
+    }
+
+    int replaylisttotal() { return listedreplays.length(); }
+
+    static int comparereplays(const replayentry &a, const replayentry &b)
+    {
+        switch(replaysortkey)
+        {
+            case 1: return strcmp(a.info.map, b.info.map);
+            case 2: return a.info.date < b.info.date ? -1 : a.info.date > b.info.date;
+            case 3: return a.info.runtime - b.info.runtime;
+            case 4: return a.info.ticks - b.info.ticks;
+            case 5: return a.size - b.size;
+        }
+        return 0;
+    }
+
+    // by the chosen column, unfinished runs last when sorting by run time; ties newest first
+    static bool columnorder(const replayentry &a, const replayentry &b)
+    {
+        if(replaysortkey == 3 && a.info.finished != b.info.finished) return a.info.finished > b.info.finished;
+        int c = comparereplays(a, b);
+        if(c) return replaysortdesc ? c > 0 : c < 0;
+        return a.info.date > b.info.date;
+    }
+
+    int replayrefilter()
+    {
+        replaylist.setsize(0);
+        loopv(listedreplays)
+        {
+            const listedreplay &l = listedreplays[i];
+            replaycacheentry *c = i < listedchecked ? replaycache.access(l.file) : NULL;
+            if(!c || !c->ok || !containsnocase(c->info.map, replayfilter) || !replaylisted(c->info, l.kept)) continue;
+            replayentry e;
+            copystring(e.file, l.file);
+            e.info = c->info;
+            e.size = int(c->size);
+            e.pb = listedin(pbfiles, e.file);
+            e.assisted = listedin(assistedfiles, e.file);
+            if(replayfilterpb && !e.pb) continue;
+            if(replayfilterassisted && e.assisted != (replayfilterassisted == 2)) continue;
+            e.kept = l.kept;
+            replaylist.add(e);
+        }
+        replaylist.sort(replaysortkey ? columnorder : (replaysort ? fasterreplay : newerreplay));
+        return replaylist.length();
+    }
+
+    static void formatsize(char *buf, double bytes);
+
+    // "count, size" of every listed replay, from the sizes the cache holds
+    void replaylistedsize(char *out, int len)
+    {
+        double total = 0;
+        int count = 0;
+        loopv(listedreplays)
+        {
+            replaycacheentry *c = i < listedchecked ? replaycache.access(listedreplays[i].file) : NULL;
+            if(!c) continue;
+            count++;
+            total += c->size;
+        }
+        string size;
+        formatsize(size, total);
+        nformatstring(out, len, "%d, %s", count, size);
+    }
+
+    static void listedmoved(const char *from, const char *to, bool kept)
+    {
+        loopv(listedreplays) if(!strcmp(listedreplays[i].file, from))
+        {
+            delete[] listedreplays[i].file;
+            if(to) { listedreplays[i].file = newstring(to); listedreplays[i].kept = kept; }
+            else listedreplays.remove(i);
+            return;
+        }
+    }
+
+    ICOMMAND(replayscan, "", (),
+    {
+        replaylistbegin();
+        replaylistload(0);
+        intret(replayrefilter());
     });
 
     // harness: for every replay the browser lists, the header-only read must give the same info
@@ -2644,11 +2826,10 @@ namespace game
             listreplays(i != 0, files);
             loopvj(files)
             {
-                stream *f = openrawfile(path(files[j], true), "rb");
-                if(!f) continue;
+                long long size, mtime;
+                if(!filestamp(files[j], size, mtime)) continue;
                 count++;
-                total += f->size();
-                delete f;
+                total += size;
             }
             files.deletearrays();
         }
@@ -2805,6 +2986,7 @@ namespace game
         if(!replaylist.inrange(*i)) return;
         remove(realpath(replaylist[*i].file));
         statsreplaymoved(replaylist[*i].file, NULL);
+        listedmoved(replaylist[*i].file, NULL, false);
         replaylist.remove(*i);
     });
 
@@ -2819,6 +3001,7 @@ namespace game
         const char *to = realpath(dst);
         if(fileexists(to, "r") || rename(from, to)) return false;
         statsreplaymoved(e.file, dst);
+        listedmoved(e.file, dst, kept);
         copystring(e.file, dst);
         return true;
     }
@@ -2855,12 +3038,6 @@ namespace game
 namespace game
 {
     MOD(SVARP, replaycleanuprules, "");
-
-    struct cleanuprule
-    {
-        string kind, result, cond;
-        int n;
-    };
 
     static void parserules(vector<cleanuprule> &rules)
     {
@@ -2912,13 +3089,41 @@ namespace game
         return a->info.runtime != b->info.runtime ? a->info.runtime < b->info.runtime : a->info.date > b->info.date;
     }
 
-    static void checkcleanup()
+    // the replays the rules can reach, read once and kept until a cleanup deletes some
+    static vector<cleanupfile> cleanupscan;
+    static vector<cleanupfolder> scanfolders;
+    static bool scanned = false;
+    static int deletions = 0;
+
+    static void addfolder(vector<cleanupfolder> &folders, const char *name, int64_t bytes, bool touched)
     {
-        cleanuplist.setsize(0);
-        vector<cleanuprule> rules;
-        parserules(rules);
-        if(rules.empty()) return;
-        vector<cleanupfile> all;
+        loopv(folders) if(!strcmp(folders[i].name, name)) { folders[i].count++; folders[i].bytes += bytes; return; }
+        cleanupfolder &f = folders.add();
+        copystring(f.name, name);
+        f.count = 1;
+        f.bytes = bytes;
+        f.touched = touched;
+    }
+
+    static int filesize(const char *file)
+    {
+        stream *f = openrawfile(path(file, true), "rb");
+        int size = f ? int(f->size()) : 0;
+        delete f;
+        return size;
+    }
+
+    static void folderof(const char *file, char *name)
+    {
+        const char *p = !strncmp(file, "replays/", 8) ? file + 8 : file, *slash = strchr(p, '/');
+        if(slash) copystring(name, p, min(int(slash - p) + 1, MAXSTRLEN));
+        else copystring(name, "replays", MAXSTRLEN);
+    }
+
+    void cleanupscanfiles(vector<cleanupfolder> &folders)
+    {
+        cleanupscan.setsize(0);
+        scanfolders.setsize(0);
         vector<char *> files;
         listreplays(false, files);
         loopv(files)
@@ -2928,20 +3133,46 @@ namespace game
             inputrun run;
             if(!readreplay(c.file, &run, c.info)) continue;
             c.idle = replaylongestidle(run);
-            stream *f = openrawfile(path(c.file, true), "rb");
-            c.size = f ? int(f->size()) : 0;
-            delete f;
+            c.size = filesize(c.file);
             c.rule = -1;
-            all.add(c);
+            cleanupscan.add(c);
+            string name;
+            folderof(c.file, name);
+            addfolder(scanfolders, name, c.size, true);
         }
         files.deletearrays();
+        static const char * const untouched[] = { "replays/downloaded", "replays/kept" };
+        loopi(2)
+        {
+            hashset<const char *> seen;
+            listreplaytree(untouched[i], files, seen);
+            loopvj(files) addfolder(scanfolders, untouched[i] + 8, filesize(files[j]), false);
+            if(files.empty()) { cleanupfolder &f = scanfolders.add(); copystring(f.name, untouched[i] + 8); f.count = 0; f.bytes = 0; f.touched = false; }
+            files.deletearrays();
+        }
+        scanned = true;
+        folders = scanfolders;
+    }
+
+    bool cleanuphasscan() { return scanned; }
+
+    // a replay goes to the first rule that matches it; keepbest keeps the n fastest finished runs per
+    // map, mode, kind and segmented or not
+    static void matchcleanup(vector<int> *rulecount, vector<int64_t> *rulebytes)
+    {
+        cleanuplist.setsize(0);
+        vector<cleanuprule> rules;
+        parserules(rules);
+        if(rulecount) { rulecount->setsize(0); loopv(rules) rulecount->add(0); }
+        if(rulebytes) { rulebytes->setsize(0); loopv(rules) rulebytes->add(0); }
+        vector<cleanupfile> &all = cleanupscan;
+        loopv(all) all[i].rule = -1;
         time_t now = time(NULL);
         loopvj(rules)
         {
             const cleanuprule &r = rules[j];
             if(!strcmp(r.cond, "keepbest"))
             {
-                // per map, mode, kind and segmented or not: the fastest n finished runs stay
                 vector<cleanupfile *> group;
                 loopv(all)
                 {
@@ -2972,8 +3203,62 @@ namespace game
                 if(match) c.rule = j;
             }
         }
-        loopv(all) if(all[i].rule >= 0) cleanuplist.add(all[i]);
+        loopv(all) if(all[i].rule >= 0)
+        {
+            cleanuplist.add(all[i]);
+            if(rulecount) (*rulecount)[all[i].rule]++;
+            if(rulebytes) (*rulebytes)[all[i].rule] += all[i].size;
+        }
     }
+
+    static void checkcleanup()
+    {
+        vector<cleanupfolder> folders;
+        cleanupscanfiles(folders);
+        matchcleanup(NULL, NULL);
+    }
+
+    void cleanupmatches(vector<cleanupmatch> &out, vector<int> &rulecount, vector<int64_t> &rulebytes)
+    {
+        matchcleanup(&rulecount, &rulebytes);
+        out.setsize(0);
+        loopv(cleanuplist)
+        {
+            const cleanupfile &c = cleanuplist[i];
+            cleanupmatch &m = out.add();
+            m.file = c.file;
+            m.map = c.info.map;
+            m.kind = replaykind(c.info);
+            m.date = c.info.date;
+            m.finished = c.info.finished;
+            m.runtime = c.info.runtime;
+            m.ticks = c.info.ticks;
+            m.size = c.size;
+            m.rule = c.rule;
+        }
+    }
+
+    void cleanuprules(vector<cleanuprule> &out) { out.setsize(0); parserules(out); }
+    void setcleanuprules(const vector<cleanuprule> &rules) { saverules(rules); }
+
+    static int deletecleanuplist()
+    {
+        int n = 0;
+        loopv(cleanuplist)
+        {
+            if(remove(realpath(cleanuplist[i].file))) continue;
+            statsreplaymoved(cleanuplist[i].file, NULL);
+            n++;
+        }
+        conoutf("cleanup: deleted %d replays", n);
+        cleanuplist.setsize(0);
+        cleanupscan.setsize(0);
+        scanned = false;
+        deletions++;
+        return n;
+    }
+    int cleanupdeletematched() { return deletecleanuplist(); }
+    int cleanupdeletions() { return deletions; }
 
     ICOMMAND(cleanupadd, "sssi", (char *kind, char *result, char *cond, int *n),
     {
@@ -3033,17 +3318,5 @@ namespace game
         else result("");
     });
     // cleanupdelete: removes the replays the last cleanupcheck listed, returns how many
-    ICOMMAND(cleanupdelete, "", (),
-    {
-        int n = 0;
-        loopv(cleanuplist)
-        {
-            if(remove(realpath(cleanuplist[i].file))) continue;
-            statsreplaymoved(cleanuplist[i].file, NULL);
-            n++;
-        }
-        conoutf("cleanup: deleted %d replays", n);
-        cleanuplist.setsize(0);
-        intret(n);
-    });
+    ICOMMAND(cleanupdelete, "", (), intret(deletecleanuplist()));
 }

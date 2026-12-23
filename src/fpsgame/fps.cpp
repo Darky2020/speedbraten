@@ -500,6 +500,9 @@ namespace game
     {
         if((d->state!=CS_ALIVE && d->state != CS_LAGGED && d->state != CS_SPAWNING) || intermission) return;
 
+        extern int practiceinvincible;
+        if(local && d == player1 && practiceinvincible && !isconnected(false, false)) damage = 0;
+
         recorddamage(actor, d, damage);
 
         if(local) damage = d->dodamage(damage);

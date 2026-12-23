@@ -80,6 +80,9 @@ extern const char *runlabel(const char *map);
 // so a race map has one board, kept as mode 0
 inline int boardmode(const char *kind, int mode) { return kind && !strcmp(kind, "race") ? 0 : mode; }
 extern const char *campaignfirst(const char *map);
+extern int campaigncount();
+extern const char *campaignname(int i);
+extern const char *campaignmapat(int i, int j); // NULL past the campaign's last map
 extern const char *sprestartmap(int &mode);
 extern const char *hubboardhud();
 extern const char *runtimerkindname();
@@ -106,6 +109,8 @@ extern void resetlatesettings(snapio &s);
 extern void snapmorelatesettings(snapio &s);
 extern void resetmorelatesettings(snapio &s);
 extern bool pickcustomspawn(fpsent *d, int &forceent);
+// the player holds a practice loadout given since their last spawn
+extern bool practicegivenheld();
 extern void spawnmapstart(const char *map);
 extern void respawn();
 extern void spawntick();
@@ -124,6 +129,12 @@ extern void drawspeedometer(int w, int h);
 // the HUD's unscaled coordinates
 extern bool hudediting;
 extern void hudeditarea(const char *name, float x0, float y0, float x1, float y1);
+// settings previews: while hudpreview is set the HUD drawers show sample values, and the area they
+// cover is collected in hudpreviewarea (x0 y0 x1 y1, empty when x0 > x1)
+extern bool hudpreview;
+extern float hudpreviewarea[4];
+extern void drawsplitlines(int w, int h);
+extern void drawrunstats(int w, int h);
 extern void drawhudedit(int w, int h);
 extern bool flagheldby(int flag, fpsent *d);
 extern bool flagspawnloc(bool own, vec &loc);
@@ -176,7 +187,34 @@ struct hubcardinfo
     bool me, inmylobby, playing, running, canplayalong, canspectate;
 };
 extern void hubcardlist(vector<hubcardinfo> &out);
-struct hubchatline { int scope; char line[1280]; }; // scope: HUBCHAT_GLOBAL or HUBCHAT_LOBBY; line has colour codes
+// the maps screen's view of the hub's maps and board summary (hub.cpp)
+extern const vector<char *> &mapbrowselist(const char *kind, const char *text, int mode);
+extern bool mapboardsum(const char *map, const char *kind, int mode, int &recordms, int &rank, int &legacyms);
+extern bool mapboardsumsready();
+extern void mapaskboardsummary();
+extern bool hubhavemap(const char *name);
+extern bool hubmapdownloading(const char *name);
+struct racethumbstatus { int missing, left, total, got; long long missingbytes, totalbytes, gotbytes; };
+extern void racethumbsstatus(racethumbstatus &out);
+// one map, kind and board mode (boardmode) of the statistics file: runs, finished runs, PB (-1 none),
+// last played (unix time)
+struct statsmapline { string map, kind; int mode, runs, finished, pb; int64_t last, playedms; };
+extern void statsmaplines(vector<statsmapline> &out);
+// a category's finished normal runs, oldest first
+struct statspoint { int id, runtime, side; int64_t date; bool replay; };
+extern void statspoints(const char *map, const char *kind, int mode, vector<statspoint> &out);
+// replay cleanup (replayfile.cpp): the rules, a cached scan of the replays they may delete, and what they match
+struct cleanuprule { string kind, result, cond; int n; }; // kind any|sp|flagrun|race, result any|unfinished|finished
+extern void cleanuprules(vector<cleanuprule> &out);
+extern void setcleanuprules(const vector<cleanuprule> &rules);
+struct cleanupfolder { string name; int count; int64_t bytes; bool touched; };
+struct cleanupmatch { const char *file, *map, *kind; uint date; int finished, runtime, ticks, size, rule; };
+extern void cleanupscanfiles(vector<cleanupfolder> &folders); // reads every replay the rules can reach
+extern bool cleanuphasscan();
+extern void cleanupmatches(vector<cleanupmatch> &out, vector<int> &rulecount, vector<int64_t> &rulebytes);
+extern int cleanupdeletematched(); // deletes what the last cleanupmatches listed; the scan is then stale
+extern int cleanupdeletions();     // counts deletions, so a list of replays knows to reload
+struct hubchatline { int scope; time_t at; char line[1280]; }; // scope: HUBCHAT_GLOBAL or HUBCHAT_LOBBY; at: when it arrived; line has colour codes
 extern const vector<hubchatline> &hubchatlines();
 extern bool hubconnected();
 extern bool hubinlobby();

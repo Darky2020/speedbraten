@@ -208,7 +208,7 @@ void renderbackground(const char *caption, Texture *mapshot, const char *mapname
 #endif
     if(!inbetweenframes && !force) return;
 
-    if(!restore || force) stopsounds(); // stop sounds while loading
+    if(!restore) stopsounds(); // stop sounds while loading, not on the main menu redrawing its background
  
     int w = screenw, h = screenh;
     if(forceaspect) w = int(ceil(h*forceaspect));
@@ -1178,6 +1178,11 @@ void checkinput()
 
             case SDL_MOUSEWHEEL:
             {
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+                sbuiwheel(event.wheel.preciseY);
+#else
+                sbuiwheel(event.wheel.y);
+#endif
                 rawevent raw(rawevent::WHEEL, event.wheel.timestamp);
                 raw.dx = event.wheel.x;
                 raw.dy = event.wheel.y;

@@ -84,27 +84,26 @@ namespace game
 
     static void cardlines(const hubcardinfo &c, string *lines)
     {
-        lines[0][0] = lines[1][0] = lines[2][0] = '\0';
+        loopi(4) lines[i][0] = '\0';
         if(c.server[0]) copystring(lines[0], cardgame(c));
         else if(c.playing) copystring(lines[0], cardgame(c));
         else copystring(lines[0], c.away & AWAY_DND ? "do not disturb" : "in the menus");
-        if(c.running || c.ms > 0)
-        {
-            if(c.pb >= 0) formatstring(lines[1], "%s - PB %s", formatruntime(c.ms), formatruntime(c.pb));
-            else copystring(lines[1], formatruntime(c.ms));
-        }
-        else if(c.pb >= 0) formatstring(lines[1], "PB %s", formatruntime(c.pb));
-        if(c.server[0]) formatstring(lines[2], "on %s", c.server);
-        else if(c.following[0]) formatstring(lines[2], "with %s", c.following);
-        else if(c.lobbysize > 1) formatstring(lines[2], "%d playing along", c.lobbysize - 1);
+        int n = 1;
+        if(c.running || c.ms > 0) copystring(lines[n++], formatruntime(c.ms));
+        if(c.pb >= 0) formatstring(lines[n++], "PB %s", formatruntime(c.pb));
+        if(c.server[0]) formatstring(lines[n], "on %s", c.server);
+        else if(c.following[0]) formatstring(lines[n], "with %s", c.following);
+        else if(c.lobbysize > 1) formatstring(lines[n], "%d playing along", c.lobbysize - 1);
     }
 
     static void drawcard(const hubcardinfo &c, const box &b)
     {
         int st = cardstate(c);
         float r = pt(8);
+        sbui::feedback f = sbui::animate(b, sbui::menuopen() ? 0 : 0.025f);
+        sbui::pushscale(b, f.scale);
         sbui::fill(b, statecolours[st], st == STATE_AWAY ? 200 : 255, r);
-        box pic(b.x, b.y, b.h, b.h);
+        box pic(b.x, b.y, pt(120), b.h);
         defformatstring(path, "packages/base/%s.jpg", c.map);
         if(!c.map[0] || !sbui::image(path, pic, st == STATE_AWAY ? 160 : 255, r, sbui::LEFT))
         {
@@ -115,9 +114,9 @@ namespace game
         }
         float x = pic.x + pic.w + pt(12), w = b.x + b.w - x - pt(8);
         sbui::text(c.name, x, b.y + pt(6), pt(28), 0xFFFFFF, 255, c.away ? w - pt(48) : w);
-        string lines[3];
+        string lines[4];
         cardlines(c, lines);
-        loopi(3) if(lines[i][0]) sbui::text(lines[i], x, b.y + pt(40) + i*pt(25), pt(21), 0xF2F4F8, i == 2 ? 200 : 235, w);
+        loopi(4) if(lines[i][0]) sbui::text(lines[i], x, b.y + pt(40) + i*pt(24), pt(20), 0xF2F4F8, 235, w);
         if(c.away)
         {
             const char *tag = c.away & AWAY_DND ? "dnd" : "afk";
@@ -126,8 +125,10 @@ namespace game
             sbui::fill(t, 0x000000, 90, pt(11));
             sbui::text(tag, t.x + pt(8), t.y + pt(3), pt(16), 0xF2F4F8);
         }
+        sbui::ripples(b, r);
         if(c.me) sbui::outline(b, max(pt(2), 1.0f), 0xF2F4F8, 255, r);
-        else if(sbui::hovered(b) && !sbui::menuopen()) sbui::outline(b, max(pt(2), 1.0f), 0xF2F4F8, 120, r);
+        else if(f.hover > 0) sbui::outline(b, max(pt(2), 1.0f), 0xF2F4F8, int(120*f.hover), r);
+        sbui::popscale();
     }
 
     static void cardmenu(const vector<hubcardinfo> &cards)
@@ -137,21 +138,23 @@ namespace game
         if(!c) return;
         const char *items[2];
         int actions[2], n = 0;
-        if(c->canspectate) { items[n] = "spectate"; actions[n++] = 0; }
+        string spec;
+        if(c->server[0]) formatstring(spec, "join %s to spectate", c->server);
+        else copystring(spec, "spectate");
+        if(c->canspectate) { items[n] = spec; actions[n++] = 0; }
         if(c->canplayalong) { items[n] = "join their lobby"; actions[n++] = 1; }
         int chosen = sbui::menu(1, items, n, pt(22));
         if(chosen < 0) return;
         string cmd;
-        if(actions[chosen] == 0) formatstring(cmd, c->server[0] ? "sb_serverspec %u" : "hubspectate %u", c->id);
+        if(actions[chosen] == 0) formatstring(cmd, c->server[0] ? "hubserverspectate %u" : "hubspectate %u", c->id);
         else formatstring(cmd, "hubplayalong %u", c->id);
-        sbui::closescreen();
-        execute(cmd);
+        sbui::closeandrun(cmd);
     }
 
-    static void drawchat(const box &panel, bool overmap)
+    static void drawchat(const box &panel)
     {
         float pad = pt(24), rowh = pt(38), size = pt(20), tabh = pt(30);
-        sbui::fill(panel, 0x0B0D12, overmap ? 170 : 255);
+        sbui::fill(panel, 0x0B0D12, 170);
         sbui::fill(box(panel.x, panel.y, panel.w, max(pt(1), 1.0f)), 0x2A3142);
         bool inlobby = hubinlobby();
         if(!inlobby) chatlobby = false;
@@ -172,7 +175,7 @@ namespace game
         int scope = chatlobby ? HUBCHAT_LOBBY : HUBCHAT_GLOBAL;
         box msgs(panel.x, ty + tabh + pt(8), panel.w, panel.h - tabh - rowh - pt(36));
         const vector<hubchatline> &lines = hubchatlines();
-        float width = msgs.w - 2*pad - pt(12), gap = pt(4), total = 0;
+        float timew = sbui::textwidth("00:00", size) + pt(10), width = msgs.w - 2*pad - pt(12) - timew, gap = pt(4), total = 0;
         vector<float> heights;
         loopv(lines)
         {
@@ -181,7 +184,7 @@ namespace game
             if(lh > 0) total += lh + gap;
         }
         float maxback = max(total - msgs.h, 0.0f);
-        chatback = clamp(chatback + sbui::wheel(msgs)*pt(60), 0.0f, maxback);
+        chatback = clamp(chatback + sbui::wheeldistance(msgs), 0.0f, maxback);
         sbui::beginclip(msgs);
         float y = msgs.y + msgs.h + chatback;
         loopvrev(lines) if(heights[i] > 0)
@@ -189,7 +192,11 @@ namespace game
             y -= heights[i] + gap;
             if(y > msgs.y + msgs.h) continue;
             if(y + heights[i] < msgs.y) break;
-            sbui::textblock(lines[i].line, msgs.x + pad, y, size, width, 0xF2F4F8);
+            string stamp = "";
+            struct tm *t = localtime(&lines[i].at);
+            if(t) strftime(stamp, sizeof(stamp), "%H:%M", t);
+            sbui::text(stamp, msgs.x + pad, y, size, 0x8A93A6);
+            sbui::textblock(lines[i].line, msgs.x + pad + timew, y, size, width, 0xF2F4F8);
         }
         sbui::endclip();
         if(maxback > 0)
@@ -210,14 +217,13 @@ namespace game
 
     static void drawhubview(float w, float h)
     {
-        bool overmap = !mainmenu;
-        sbui::fill(box(0, 0, w, h), 0x10131A, overmap ? 185 : 255);
+        sbui::fill(box(0, 0, w, h), 0x10131A, 185);
         vector<hubcardinfo> cards;
         hubcardlist(cards);
 
         // top bar
         float pad = pt(24), y = pt(12);
-        sbui::fill(box(0, 0, w, pt(80)), 0x0B0D12, overmap ? 140 : 255);
+        sbui::fill(box(0, 0, w, pt(80)), 0x0B0D12, 140);
         sbui::text("hub", pad, y, pt(44));
         defformatstring(online, "%d online", cards.length());
         sbui::text(online, pad, y + pt(44), pt(20), 0xC4CAD6);
@@ -276,10 +282,10 @@ namespace game
         list.sort(cardorder);
         float legendh = pt(34), chath = hubviewchat ? max(pt(260), h*0.36f) : 0;
         float gridh = h - y - legendh - chath, gap = pt(10), cols = 4;
-        float cw = (w - 2*pad - (cols - 1)*gap)/cols, ch = pt(120);
+        float cw = (w - 2*pad - (cols - 1)*gap)/cols, ch = pt(142);
         int rows = (list.length() + 3)/4;
         box view(0, y, w, gridh);
-        sbui::fill(view, 0x161A23, overmap ? 60 : 255);
+        sbui::fill(view, 0x161A23, 60);
         float content = rows*(ch + gap) + 2*gap;
         float off = sbui::scroll(1, view, content);
         sbui::beginclip(view);
@@ -297,7 +303,7 @@ namespace game
         if(list.empty()) sbui::text(connected ? "nobody here" : status, pad, y + pt(20), pt(20), 0xC4CAD6);
         sbui::endclip();
 
-        if(hubviewchat) drawchat(box(0, h - chath, w, chath), overmap);
+        if(hubviewchat) drawchat(box(0, h - chath, w, chath));
 
         // legend
         x = pad;
@@ -324,7 +330,7 @@ namespace game
         hubviewregister()
         {
             sbui::addscreen("hubview", drawhubview);
-            sbui::addcornerbutton("hub", "hubview");
+            sbui::addcornerbutton("hub", "hubview", 10);
         }
     } hubviewregistered;
 }

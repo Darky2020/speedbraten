@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.4.0
+
+- New screens replace the speedrun menus: hub, maps, map pages, replays, stats and settings, opened from the top-right bar.
+- Settings: every speedbraten setting on one screen, with search.
+- Hub view: a grid of players and lobbies, with a chat panel for #global and #lobby.
+- Maps: flagrun, race and singleplayer maps in one list with filters, pictures and a Recent tab; `/board` opens a map's page.
+- Map pages: the board with the legacy record, your stats and your replays of the map.
+- Replays: a faster browser with details, rendering, cleanup and shared replays.
+- Practice loadout: set health, armour, ammo and quad, or play invincible (assisted runs).
+- UI sounds, with their own volume slider.
+- Race PBs and records count across ffa and coop edit.
+- Replays of a map updated since play on the version they were recorded on.
+- An open map page shows new PBs and records.
+- Legacy records mark lagruns.
+
 ## v0.3.16
 
 - Practice visualizers: "stuck exits" — while stuck building fall speed, where letting go of W (or adding a key) throws you, and whether through a wall.

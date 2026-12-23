@@ -40,7 +40,7 @@ namespace game
     MOD(VARP, replayfastspeed, 2, 4, 20); // while space is held
     MOD(VARP, replayviewhud, 0, 1, 1);
     MOD(VARP, replayviewkeys, 0, 1, 1); // the line of keys under it
-    static bool replayviewing = false, replayviewpaused = false, replayviewfast = false, replayviewslow = false;
+    static bool replayviewing = false, replayviewpaused = false, replayviewfast = false, replayviewslow = false, replayreturnui = false;
     static int replayfastrest = 0; // game time owed to the fast-forward, below one tick
     static inputrun replayviewrun;
     static string replayviewfile = "", replayreturnmap = "";
@@ -69,11 +69,11 @@ namespace game
 
     extern void saverunreplay(const inputrun &run, bool finished, int runtime, bool started);
 
-    static const char * const simsettings[] = { "skill", "killsendsp", "slowmosp", "spawnwait", "attackspawn", "jumpspawn", "deadpush", "aiforcegun", "floatspeed", "racestart", "flagrunrestart", "flagrunspawn" };
+    static const char * const simsettings[] = { "skill", "killsendsp", "slowmosp", "spawnwait", "attackspawn", "jumpspawn", "deadpush", "aiforcegun", "floatspeed", "racestart", "flagrunrestart", "flagrunspawn", "practiceinvincible" };
     enum { NUMSIMSETTINGS = sizeof(simsettings)/sizeof(simsettings[0]) };
     // settings added after replays started recording settings (the last ones of simsettings),
     // with the value that matches replays and saved states made before them
-    static const struct { const char *name; int absent; } latesettings[] = { { "racestart", -1 }, { "flagrunrestart", 0 }, { "flagrunspawn", 0 } };
+    static const struct { const char *name; int absent; } latesettings[] = { { "racestart", -1 }, { "flagrunrestart", 0 }, { "flagrunspawn", 0 }, { "practiceinvincible", 0 } };
     enum { NUMLATESETTINGS = sizeof(latesettings)/sizeof(latesettings[0]), NUMOLDSETTINGS = NUMSIMSETTINGS - NUMLATESETTINGS };
     static void readsettings(int *vals);
     static void bufferheldkeys(inputattempt &rec);
@@ -846,6 +846,7 @@ namespace game
         {
             copystring(replayreturnmap, connected ? getclientmap() : "");
             replayreturnmode = gamemode;
+            replayreturnui = sbui::claimreturn();
         }
         inputrun run;
         src.copyto(run);
@@ -882,6 +883,8 @@ namespace game
         if(replayreturnmap[0]) changemap(replayreturnmap, replayreturnmode);
         else execute("disconnect");
         hubspectateresume(spectated);
+        if(replayreturnui) sbui::returntoscreens();
+        replayreturnui = false;
     }
 
     static const viewstate *seekstate = NULL;
@@ -1917,7 +1920,7 @@ namespace game
     }
 
     // movement keys held through a respawn keep moving the new life from its first tick
-    MOD(VARP, bufferkeys, 0, 0, 1);
+    MOD(VARP, bufferkeys, 0, 1, 1);
 
     static bool bindnames(const char *bind, const char *action)
     {

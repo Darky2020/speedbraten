@@ -811,7 +811,14 @@ int playsound(int n, const vec *loc, extentity *ent, int flags, int loops, int f
         Mix_Volume(chanid, chan.volume);
         playing = expire >= 0 ? Mix_FadeInChannelTimed(chanid, slot.sample->chunk, loops, fade, expire) : Mix_FadeInChannel(chanid, slot.sample->chunk, loops, fade);
     }
-    else playing = expire >= 0 ? Mix_PlayChannelTimed(chanid, slot.sample->chunk, loops, expire) : Mix_PlayChannel(chanid, slot.sample->chunk, loops);
+    else
+    {
+        // the mixer can run between starting the chunk and syncchannel below, which would play a short sound
+        // at the volume of whatever last used this channel
+        Mix_Volume(chanid, chan.volume);
+        Mix_SetPanning(chanid, 255-chan.pan, chan.pan);
+        playing = expire >= 0 ? Mix_PlayChannelTimed(chanid, slot.sample->chunk, loops, expire) : Mix_PlayChannel(chanid, slot.sample->chunk, loops);
+    }
     if(playing >= 0) syncchannel(chan); 
     else freechannel(chanid);
     return playing;

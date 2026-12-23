@@ -114,6 +114,7 @@ namespace game
         if(chatlines.length() >= MAXCHATLINES) chatlines.remove(0);
         hubchatline &l = chatlines.add();
         l.scope = scope == HUBCHAT_LOBBY ? HUBCHAT_LOBBY : HUBCHAT_GLOBAL;
+        l.at = time(NULL);
         va_list args;
         va_start(args, fmt);
         vformatstring(l.line, fmt, args, sizeof(l.line));
@@ -542,12 +543,15 @@ namespace game
         else hubgetmap(name, INT_MAX);
     });
     ICOMMAND(havemap, "s", (char *name), intret(havemap(name) ? 1 : 0));
+    bool hubhavemap(const char *name) { return havemap(name); }
+    bool hubmapdownloading(const char *name) { return mapdownload[0] && !strcmp(mapdownload, name); }
 
     // Race map pictures: small JPEGs the hub makes from the maps' screenshots, kept beside the hub's
     // maps as their previews (packages/base/<map>.jpg, as the loading screen and map menus look them up).
     // A picture is missing when there is none or its size differs from the hub's (a newer picture).
     static vector<char *> thumbqueue;
     static int thumbsasked = 0, thumbsgot = 0, thumbstotal = 0, thumbaskat = 0;
+    static long long thumbsgotbytes = 0, thumbstotalbytes = 0;
     // the hub drops a player who sends more than MsgRate (30) messages a second
     enum { THUMBSINFLIGHT = 4, THUMBASKINTERVAL = 1000/15 };
 
@@ -609,6 +613,7 @@ namespace game
         if(thumbsasked <= 0) return;
         thumbsasked--;
         thumbsgot++;
+        thumbsgotbytes += max(len, 0);
         bool valid = len > 0 && hubmapname(name);
         loopv(racemaps) if(!strcmp(racemaps[i], name)) { valid = valid && racethumbsizes.inrange(i); break; }
         if(valid)
@@ -624,7 +629,7 @@ namespace game
             if(ok) { remove(dst); ok = rename(part, dst) == 0; }
             if(!ok) remove(part);
             defformatstring(preview, "packages/base/%s.jpg", name);
-            if(ok) reloadtexturefile(preview);
+            if(ok) { reloadtexturefile(preview); sbui::imagechanged(preview); }
         }
         if(thumbsgot == thumbstotal) conoutf("map pictures: %d downloaded", thumbstotal);
         else if(thumbsgot % 100 == 0) conoutf("map pictures: %d/%d", thumbsgot, thumbstotal);
@@ -640,8 +645,24 @@ namespace game
         loopv(missing) thumbqueue.add(newstring(racemaps[missing[i]]));
         thumbsgot = 0;
         thumbstotal = missing.length();
+        thumbsgotbytes = thumbstotalbytes = 0;
+        loopv(missing) thumbstotalbytes += racethumbsizes[missing[i]];
         askthumbs();
     });
+
+    void racethumbsstatus(racethumbstatus &out)
+    {
+        vector<int> missing;
+        missingthumbs(missing);
+        out.missing = missing.length();
+        out.missingbytes = 0;
+        loopv(missing) out.missingbytes += racethumbsizes[missing[i]];
+        out.left = thumbqueue.length() + thumbsasked;
+        out.total = thumbstotal;
+        out.got = thumbsgot;
+        out.totalbytes = thumbstotalbytes;
+        out.gotbytes = thumbsgotbytes;
+    }
     // pictures still to come in the current download, 0 when none is running
     ICOMMAND(racethumbsleft, "", (), intret(thumbqueue.length() + thumbsasked));
 
@@ -691,12 +712,13 @@ namespace game
     VAR(mapfilterlegacy, 0, 0, 2);
 
     // asks the hub for the board summary when the one held is older than BOARDSUMREFRESH
-    ICOMMAND(hubboardsummary, "", (),
+    void mapaskboardsummary()
     {
         if(!hubready() || totalmillis - boardsumsat < BOARDSUMREFRESH) return;
         boardsumsat = totalmillis;
         hubsend(HM_BOARDSUMMARY, NULL, 0);
-    });
+    }
+    COMMANDN(hubboardsummary, mapaskboardsummary, "");
 
     static bool mapfilters(const char *map, const char *kind, int mode, const vector<char *> &played)
     {
@@ -716,16 +738,27 @@ namespace game
         return true;
     }
 
-    ICOMMAND(mapbrowse, "ssi", (char *kind, char *text, int *mode),
+    const vector<char *> &mapbrowselist(const char *kind, const char *text, int mode)
     {
         browsedmaps.deletearrays();
         const vector<char *> &maps = !strcmp(kind, "flagrun") ? flagrunmaps : racemaps;
         vector<char *> played;
-        if(mapfilterplayed == 1 || mapfilterplayed == 2) statsplayedmaps(kind, *mode, played);
-        loopv(maps) if(namecontains(maps[i], text) && mapfilters(maps[i], kind, *mode, played)) browsedmaps.add(newstring(maps[i]));
+        if(mapfilterplayed == 1 || mapfilterplayed == 2) statsplayedmaps(kind, mode, played);
+        loopv(maps) if(namecontains(maps[i], text) && mapfilters(maps[i], kind, mode, played)) browsedmaps.add(newstring(maps[i]));
         played.deletearrays();
-        intret(browsedmaps.length());
-    });
+        return browsedmaps;
+    }
+    ICOMMAND(mapbrowse, "ssi", (char *kind, char *text, int *mode), intret(mapbrowselist(kind, text, *mode).length()));
+
+    bool mapboardsum(const char *map, const char *kind, int mode, int &recordms, int &rank, int &legacyms)
+    {
+        const boardsum *b = haveboardsums ? findboardsum(map, kind, mode) : NULL;
+        recordms = b ? b->recordms : 0;
+        rank = b ? b->rank : 0;
+        legacyms = b ? b->legacyms : 0;
+        return b != NULL;
+    }
+    bool mapboardsumsready() { return haveboardsums; }
     // whether the hub sent the board summary the record and legacy filters need
     ICOMMAND(mapfiltersready, "", (), intret(haveboardsums ? 1 : 0));
     ICOMMAND(mapbrowsename, "i", (int *i), result(browsedmaps.inrange(*i) ? browsedmaps[*i] : ""));
@@ -822,6 +855,8 @@ namespace game
         sharename[0] = '\0';
     }
 
+    static int sharetoasts = sbui::TOAST_NONE;
+
     static bool sharing() { return sharefile.length() > 0; }
 
     static void replayshare(const char *file)
@@ -844,6 +879,7 @@ namespace game
         copystring(sharename, base ? base+1 : file);
         shareoffset = -1;
         shareasked = max(totalmillis, 1);
+        sharetoasts = sbui::toastlevel();
         conoutf("sharing %s..", sharename);
     }
     ICOMMAND(replayshare, "s", (char *file), replayshare(file));
@@ -853,7 +889,7 @@ namespace game
         if(!sharing()) return;
         if(shareoffset < 0)
         {
-            if(shareasked && totalmillis - shareasked > SHAREWAIT) { conoutf(CON_ERROR, "this hub can't share replays yet"); shareend(); }
+            if(shareasked && totalmillis - shareasked > SHAREWAIT) { sbui::toastscope t(sharetoasts); conoutf(CON_ERROR, "this hub can't share replays yet"); shareend(); }
             return;
         }
         while(shareoffset < sharefile.length() && hubqueued() < SHAREQUEUE)
@@ -872,7 +908,9 @@ namespace game
     {
         if(!sharing()) return;
         if(state == SHARE_SEND) { shareoffset = 0; shareasked = 0; return; }
+        sbui::toastscope t(sharetoasts);
         if(state == SHARE_DONE) conoutf("\f0shared %s with the hub", sharename);
+        else conoutf(CON_ERROR, "the hub refused %s", sharename);
         shareend();
     }
 
@@ -1429,9 +1467,14 @@ namespace game
                     }
                     if(!r.ok) break;
                     hubplayer *old = findplayer(q.id);
-                    if(old)
+                    // a player's numbers belong to its lobby; a new lobby sends its own
+                    if(old && old->lobby == q.lobby)
                     {
                         q.running = old->running; q.ms = old->ms; q.best = old->best; q.pb = old->pb; q.statat = old->statat;
+                        *old = q;
+                    }
+                    else if(old)
+                    {
                         *old = q;
                     }
                     else
@@ -2398,7 +2441,7 @@ namespace game
     }
     ICOMMAND(boardkinds, "s", (char *map), result(boardkinds(map)));
 
-    // board [map]: the board page (speedbraten.cfg) of a map, in the category of the run being played
+    // board [map]: the map page (mapview.cpp) of a map, in the category of the run being played
     // when the map has it, else ctf flagrun or race; a campaign map shows its campaign's board
     ICOMMAND(board, "s", (char *map),
     {
@@ -2407,7 +2450,7 @@ namespace game
         if(!name[0]) { conoutf(CON_ERROR, "board: name a map"); return; }
         if(const char *first = campaignfirst(name))
         {
-            defformatstring(cmd, "sb_boardopen %s campaign -3", escapestring(first)); // -3: SP
+            defformatstring(cmd, "mappage %s campaign -3", escapestring(first)); // -3: SP
             execute(cmd);
             return;
         }
@@ -2415,7 +2458,7 @@ namespace game
         const char *kind = runkind();
         bool current = (!strcmp(kind, "flagrun") || !strcmp(kind, "race")) && strstr(kinds, kind);
         if(!current) kind = strstr(kinds, "flagrun") ? "flagrun" : "race";
-        defformatstring(cmd, "sb_boardopen %s %s %d", escapestring(name), kind, current ? runmode() : !strcmp(kind, "flagrun") ? 11 : 0); // 11: ctf
+        defformatstring(cmd, "mappage %s %s %d", escapestring(name), kind, current ? runmode() : !strcmp(kind, "flagrun") ? 11 : 0); // 11: ctf
         execute(cmd);
     });
     // boardstart map mode kind: loads the map with flagrun or race rules for this game only

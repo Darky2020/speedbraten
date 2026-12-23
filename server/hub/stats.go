@@ -7,7 +7,8 @@ import (
 )
 
 // Lobby scoreboard: each member's run timer as its client reports it (RUNTIME), its best finish
-// in the lobby so far and its witnessed PB on the lobby's map, sent to the lobby as LOBBYSTAT.
+// in the lobby so far and its witnessed PB on the lobby's map, sent to everyone as LOBBYSTAT: the
+// hub view shows every player's numbers.
 // A lobby best counts finishes since the member joined or the map last changed.
 
 type runStat struct {
@@ -37,10 +38,7 @@ func (h *Hub) sendStat(p *player) {
 	if p.lobby == nil || p.watching {
 		return
 	}
-	b := statMsg(p)
-	for _, q := range p.lobby.everyone() {
-		h.send(q, MsgLobbyStat, b)
-	}
+	h.broadcast(MsgLobbyStat, statMsg(p))
 }
 
 // statsTo sends every member's numbers to one player who just came into the lobby.

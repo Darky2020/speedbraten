@@ -59,10 +59,11 @@ namespace game
     static bool savinglife = false;
 
     // settings and aids recorded when they were on at any tick the saved run kept
-    static const char * const featurenames[] = { "ghost", "ghostdiff", "speedometer", "splithud", "splitshowzones", "runtimer", "thirdperson", "fullbright", "wireframe", "outline", "practicevisualizers", "slowmosp", "customspawn", "racestart", "gamespeed", "paused" };
-    enum { NUMFEATURES = sizeof(featurenames)/sizeof(featurenames[0]), FEATUREVARS = NUMFEATURES - 4 };
-    enum { F_PRACTICE = 1<<(FEATUREVARS-2), F_SLOWMOSP = 1<<(FEATUREVARS-1), F_CUSTOMSPAWN = 1<<FEATUREVARS, F_RACESTART = 1<<(FEATUREVARS+1), F_GAMESPEED = 1<<(FEATUREVARS+2), F_PAUSED = 1<<(FEATUREVARS+3) };
-    enum { ASSISTS = F_GAMESPEED | F_PAUSED | F_SLOWMOSP | F_PRACTICE };
+    static const char * const featurenames[] = { "ghost", "ghostdiff", "speedometer", "splithud", "splitshowzones", "runtimer", "thirdperson", "fullbright", "wireframe", "outline", "practicevisualizers", "slowmosp", "customspawn", "racestart", "gamespeed", "paused", "loadout", "invincible" };
+    enum { NUMFEATURES = sizeof(featurenames)/sizeof(featurenames[0]), FEATUREVARS = NUMFEATURES - 6 };
+    enum { F_PRACTICE = 1<<(FEATUREVARS-2), F_SLOWMOSP = 1<<(FEATUREVARS-1), F_CUSTOMSPAWN = 1<<FEATUREVARS, F_RACESTART = 1<<(FEATUREVARS+1), F_GAMESPEED = 1<<(FEATUREVARS+2), F_PAUSED = 1<<(FEATUREVARS+3),
+           F_LOADOUT = 1<<(FEATUREVARS+4), F_INVINCIBLE = 1<<(FEATUREVARS+5) };
+    enum { ASSISTS = F_GAMESPEED | F_PAUSED | F_SLOWMOSP | F_PRACTICE | F_LOADOUT | F_INVINCIBLE };
     extern int fixedgameseed;
     static bool lastfocus = true, lastminimized = false;
 
@@ -122,6 +123,9 @@ namespace game
         }
         if(scaletime(1) != 100) features |= F_GAMESPEED;
         if(ispaused()) features |= F_PAUSED;
+        extern int practiceinvincible;
+        if(practicegivenheld()) features |= F_LOADOUT;
+        if(practiceinvincible && !isconnected(false, false)) features |= F_INVINCIBLE;
         countframe(run, us, focuslost, minimizedagain);
         countframe(life, us, focuslost, minimizedagain);
         return features;

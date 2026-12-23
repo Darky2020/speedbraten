@@ -39,6 +39,8 @@ namespace game
     };
     static vector<splitset> othersets;
     static string chosenset = ""; // "" the default set
+    static int unsaved = 0;          // edits to the shown set since it was loaded or saved
+    static int hoverdef = -1;        // the split the editor panel points at, drawn highlighted
 
     // set 0 is the chosen one
     static int setcount() { return 1 + othersets.length(); }
@@ -158,6 +160,7 @@ namespace game
 
     static void loaddefs(const char *map, const char *kind)
     {
+        unsaved = 0;
         defs.setsize(0);
         hits.setsize(0);
         othersets.setsize(0);
@@ -217,6 +220,7 @@ namespace game
             }
         }
         delete f;
+        unsaved = 0;
         conoutf("saved %d splits to %s", defs.length(), file);
         return true;
     }
@@ -240,15 +244,26 @@ namespace game
         splitdef &d = adddef(name, SPLIT_ZONE);
         d.lo = lo;
         d.hi = hi;
+        unsaved++;
         conoutf("added zone split %s (%s splits of %s; splitsave to keep it)", name, splitkind, splitmap);
         return true;
     }
     // the add commands return 1 when the split was added
     ICOMMAND(splitaddzone, "s", (char *name), intret(splitaddzone(name) ? 1 : 0));
+    ICOMMAND(splitaddwhen, "ss", (char *name, char *expr),
+    {
+        if(!newsplitname("splitaddwhen", name)) { intret(0); return; }
+        if(!expr[0]) { conoutf(CON_ERROR, "splitaddwhen: give the condition"); intret(0); return; }
+        copystring(adddef(name, SPLIT_WHEN).expr, expr);
+        unsaved++;
+        conoutf("added condition split %s: fires once [%s] is true (splitsave to keep it)", name, expr);
+        intret(1);
+    });
     ICOMMAND(splitaddscript, "s", (char *name),
     {
         if(!newsplitname("splitaddscript", name)) { intret(0); return; }
         adddef(name, SPLIT_SCRIPT);
+        unsaved++;
         conoutf("added script split %s (the map script fires it with splithere; splitsave to keep it)", name);
         intret(1);
     });
@@ -263,6 +278,7 @@ namespace game
         if(type == TELEPORT) adddef(name, SPLIT_TELEPORT).ent = n;
         else if(type >= I_SHELLS && type <= I_QUAD) adddef(name, SPLIT_PICKUP).ent = n;
         else { conoutf(CON_ERROR, "splitaddent: entity %d is not an item or teleport", n); return; }
+        unsaved++;
         conoutf("added %s split %s on entity %d (splitsave to keep it)", type == TELEPORT ? "teleport" : "pickup", name, n);
         intret(1);
     });
@@ -301,6 +317,7 @@ namespace game
         o.defs.move(d);
         o.hits.move(h);
         statssetsplitchoice(splitmap, splitkind, chosenset);
+        unsaved = 0;
     });
     // the set a name stands for: "default" is the plain file's set
     static const char *setkey(const char *name) { return strcmp(name, "default") ? name : ""; }
@@ -329,6 +346,7 @@ namespace game
         o.hits.move(hits);
         copystring(chosenset, setkey(name));
         statssetsplitchoice(splitmap, splitkind, chosenset);
+        unsaved = 0;
         conoutf("new split set %s (%s splits of %s; add splits and save them to keep it)", name, splitkind, splitmap);
         intret(1);
     });
@@ -372,9 +390,10 @@ namespace game
         }
         else chosenset[0] = '\0';
         statssetsplitchoice(splitmap, splitkind, chosenset);
+        unsaved = 0;
     });
-    ICOMMAND(splitremove, "i", (int *i), { if(defs.inrange(*i)) defs.remove(*i); });
-    ICOMMAND(splitrename, "is", (int *i, char *name), { if(defs.inrange(*i) && name[0] && finddef(name) < 0) copystring(defs[*i].name, name); });
+    ICOMMAND(splitremove, "i", (int *i), { if(defs.inrange(*i)) { defs.remove(*i); unsaved++; } });
+    ICOMMAND(splitrename, "is", (int *i, char *name), { if(defs.inrange(*i) && name[0] && finddef(name) < 0) { copystring(defs[*i].name, name); unsaved++; } });
     ICOMMAND(splitcount, "", (), intret(defs.length()));
     ICOMMAND(splitfield, "is", (int *i, char *field),
     {
@@ -672,11 +691,12 @@ namespace game
         loopv(defs) if(defs[i].type == SPLIT_ZONE)
         {
             const splitdef &d = defs[i];
-            int color = hasfired(0, i) ? 0x40FF80 : 0xFFC040;
+            bool hover = i == hoverdef;
+            int color = hover ? 0xE05A7A : hasfired(0, i) ? 0x40FF80 : 0xFFC040;
             vec c[8];
             loopj(8) c[j] = vec(j&1 ? d.hi.x : d.lo.x, j&2 ? d.hi.y : d.lo.y, j&4 ? d.hi.z : d.lo.z);
             static const int edges[12][2] = { {0,1}, {2,3}, {4,5}, {6,7}, {0,2}, {1,3}, {4,6}, {5,7}, {0,4}, {1,5}, {2,6}, {3,7} };
-            loopj(12) particle_flare(c[edges[j][0]], c[edges[j][1]], 1, PART_STREAK, color, 0.5f);
+            loopj(12) particle_flare(c[edges[j][0]], c[edges[j][1]], 1, PART_STREAK, color, hover ? 1.2f : 0.5f);
             particle_textcopy(vec(d.lo).add(d.hi).mul(0.5f), d.name, PART_TEXT, 1, color, 3.0f);
         }
     }
@@ -739,8 +759,37 @@ namespace game
     extern const char *ghostname();
 
     // the split HUD's lines and their alpha
+    // the settings preview's splits: three hits, the last a new best segment
+    static void previewlines(vector<char *> &lines, vector<int> &alphas)
+    {
+        if(!splithud) return;
+        static const char * const names[3] = { "split 1", "split 2", "split 3" };
+        static const int ms[3] = { 3210, 6480, 9905 }, pbms[3] = { -120, 45, -210 }, bestms[3] = { 40, 15, -35 };
+        loopi(3)
+        {
+            if(!splitlist && i < 2) continue;
+            string t, d1, d2, pb, best, l;
+            formattime(t, ms[i]/SIMTICK);
+            formatdelta(d1, pbms[i]/SIMTICK);
+            formatdelta(d2, bestms[i]/SIMTICK);
+            formatstring(pb, "  \f7pb %s", d1);
+            formatstring(best, "  \f7best %s", d2);
+            formatstring(l, "\f7%s %s%s%s%s", names[i], bestms[i] < 0 ? "\f2" : "", t, pb, best);
+            lines.add(newstring(l));
+        }
+        if(splitlist)
+        {
+            string s, l;
+            formattime(s, 9720/SIMTICK);
+            formatstring(l, "\f4sum of best %s", s);
+            lines.add(newstring(l));
+        }
+        while(alphas.length() < lines.length()) alphas.add(255);
+    }
+
     static void hudlines(vector<char *> &lines, vector<int> &alphas)
     {
+        if(hudpreview) { previewlines(lines, alphas); return; }
         if(!runtimerkindname()) return;
         int alpha = 255;
         if(splitfade && hits.length())
@@ -785,7 +834,7 @@ namespace game
     // the split lines' text size, relative to the run timer's
     MOD(FVARP, splitscale, 0.5, 1.0, 3.0);
 
-    static void drawsplitlines(int w, int h)
+    void drawsplitlines(int w, int h)
     {
         vector<char *> lines;
         vector<int> alphas;
@@ -821,10 +870,22 @@ namespace game
     static runsummary summary;
     static string summarykey = "";
 
-    static void drawrunstats(int w, int h)
+    void drawrunstats(int w, int h)
     {
         const char *kind = runtimerkindname();
-        if(!runstats || !kind) return;
+        if(!runstats || (!kind && !hudpreview)) return;
+        const char *labels[3] = { "PB", "last", "runs" };
+        string values[3];
+        if(hudpreview)
+        {
+            copystring(values[0], formatruntime(12004));
+            string d;
+            formatdelta(d, 215/SIMTICK);
+            formatstring(values[1], "%s  %s", formatruntime(12219), d);
+            copystring(values[2], "41 / 63");
+        }
+        else
+        {
         const inputattempt *first = inputrunfirst();
         const char *map = first ? first->map : getclientmap();
         int mode = first ? first->mode : gamemode;
@@ -836,8 +897,6 @@ namespace game
             statsrunsummary(map, kind, mode, segmented, summary);
         }
 
-        const char *labels[3] = { "PB", "last", "runs" };
-        string values[3];
         copystring(values[0], summary.pb >= 0 ? formatruntime(summary.pb) : "-");
         if(summary.last < 0) copystring(values[1], "-");
         else
@@ -851,6 +910,7 @@ namespace game
             }
         }
         formatstring(values[2], "%d / %d", summary.finished, summary.attempts);
+        }
 
         const float scale = 0.45f*runstatsscale;
         int valuew = 0, lineh = 0;
@@ -920,5 +980,277 @@ namespace game
         buf.add('\0');
         lines.deletearrays();
         result(buf.getbuf());
+    });
+
+    // the split editor (/splitedit): a panel at the right of the world, so zones can be selected and
+    // items aimed at while it is up; Tab moves the mouse between the world and the panel
+    namespace splitpanel
+    {
+        using sbui::box;
+        using sbui::pt;
+
+        static const int TEXT = 0xF2F4F8, SUBTEXT = 0xD5DAE3, PINK = 0xE05A7A, CHOSEN = 0x8F2E49, CARD = 0x161A23,
+                         CONTROL = 0x1B2130, CONTROLHOVER = 0x2A3142, ROWSHADE = 0x12151C;
+        enum { F_NAME = 60, F_SETNAME, F_RENAME, F_CONDITION };
+        enum { M_SET = 60, M_DELSET };
+        enum { SET_NONE = 0, SET_NEW, SET_RENAME };
+
+        static string newname = "", setname = "", renamed = "", condition = "";
+        static bool addingcondition = false;
+        static int renaming = -1, setedit = SET_NONE;
+        static bool fieldstarted = false;
+
+        static void runwith(const char *fmt, const char *arg)
+        {
+            defformatstring(cmd, fmt, escapestring(arg));
+            sbui::run(cmd);
+        }
+
+        static void describe(const splitdef &d, char *buf)
+        {
+            switch(d.type)
+            {
+                case SPLIT_ZONE: copystring(buf, "zone", MAXSTRLEN); break;
+                case SPLIT_PICKUP: nformatstring(buf, MAXSTRLEN, "item %d", d.ent); break;
+                case SPLIT_TELEPORT: nformatstring(buf, MAXSTRLEN, "teleport %d", d.ent); break;
+                case SPLIT_WHEN: copystring(buf, "condition", MAXSTRLEN); break;
+                default: copystring(buf, "map script", MAXSTRLEN); break;
+            }
+        }
+
+        // the name typed, else the first free "splitN"
+        static void nextname(char *out)
+        {
+            if(newname[0]) { copystring(out, newname, MAXSTRLEN); return; }
+            for(int n = defs.length() + 1;; n++)
+            {
+                nformatstring(out, MAXSTRLEN, "split%d", n);
+                if(finddef(out) < 0) return;
+            }
+        }
+
+        // a field that takes the keyboard when it first shows; it must be focused before it is drawn,
+        // or the frame ends with the focus undrawn and drops it
+        static void startfield(int id)
+        {
+            if(!fieldstarted) { sbui::focusfield(id); fieldstarted = true; }
+        }
+        // false once the field was submitted or lost the keyboard
+        static bool editing(int id) { return !sbui::submitted(id) && sbui::hasfocus(id); }
+
+        static void tag(const char *s, float x, float y)
+        {
+            float w = sbui::textwidth(s, pt(12)) + pt(12);
+            sbui::outline(box(x, y, w, pt(20)), max(pt(1), 1.0f), CONTROLHOVER, 255, pt(5));
+            sbui::text(s, x + pt(6), y + pt(2), pt(12), SUBTEXT);
+        }
+
+        static float drawsets(float x, float y, float w)
+        {
+            const char *shown = chosenset[0] ? chosenset : "default";
+            float h = pt(36), bw = pt(36), gap = pt(6);
+            if(setedit != SET_NONE)
+            {
+                startfield(F_SETNAME);
+                sbui::textfield(F_SETNAME, box(x, y, w, h), setname, sizeof(setname), setedit == SET_NEW ? "new set name" : "set name", pt(15));
+                if(sbui::submitted(F_SETNAME) && setname[0]) runwith(setedit == SET_NEW ? "splitsetnew %s" : "splitsetrename %s", setname);
+                if(!editing(F_SETNAME)) setedit = SET_NONE;
+                return y + h + pt(10);
+            }
+            box chooser(x, y, w - 3*(bw + gap), h);
+            sbui::fill(chooser, sbui::hovered(chooser) || sbui::menuopen() ? CONTROLHOVER : CONTROL, 255, pt(8));
+            defformatstring(label, "set: %s", shown);
+            sbui::text(label, chooser.x + pt(10), y + pt(9), pt(15), TEXT, 255, chooser.w - pt(36));
+            sbui::icon("chevrondown", chooser.x + chooser.w - pt(26), y + pt(10), pt(16), SUBTEXT);
+            if(sbui::clicked(chooser)) sbui::openmenu(M_SET, chooser.x, y + h + pt(4));
+            float bx = chooser.x + chooser.w + gap;
+            if(sbui::iconbutton(box(bx, y, bw, h), "plus", "", pt(15), CONTROL, TEXT, CONTROLHOVER)) { setedit = SET_NEW; setname[0] = '\0'; fieldstarted = false; }
+            if(sbui::iconbutton(box(bx + bw + gap, y, bw, h), "pencil", "", pt(15), CONTROL, TEXT, CONTROLHOVER)) { setedit = SET_RENAME; copystring(setname, shown); fieldstarted = false; }
+            if(sbui::iconbutton(box(bx + 2*(bw + gap), y, bw, h), "trash", "", pt(15), CONTROL, TEXT, CONTROLHOVER)) sbui::openmenu(M_DELSET, bx, y + h + pt(4));
+            return y + h + pt(10);
+        }
+
+        static void drawlist(const box &view)
+        {
+            float rowh = pt(40);
+            static float off = 0;
+            off = sbui::scroll(61, view, defs.length()*rowh);
+            sbui::beginclip(view);
+            hoverdef = -1;
+            loopv(defs)
+            {
+                float y = view.y + i*rowh - off;
+                if(y + rowh < view.y || y > view.y + view.h) continue;
+                box row(view.x, y, view.w - (defs.length()*rowh > view.h ? pt(12) : 0), rowh - pt(4));
+                if(sbui::hovered(row)) hoverdef = i;
+                sbui::fill(row, hoverdef == i ? CONTROLHOVER : i&1 ? CARD : ROWSHADE, 255, pt(8));
+                if(hoverdef == i) sbui::outline(row, max(pt(1), 1.0f), PINK, 255, pt(8));
+                defformatstring(n, "%d", i + 1);
+                float bw = max(sbui::textwidth(n, pt(12)) + pt(10), pt(22));
+                sbui::fill(box(row.x + pt(8), y + pt(7), bw, pt(22)), CONTROLHOVER, 255, pt(6));
+                sbui::text(n, row.x + pt(8) + (bw - sbui::textwidth(n, pt(12)))/2, y + pt(10), pt(12), TEXT);
+                float tx = row.x + pt(16) + bw, right = row.x + row.w - 2*pt(30) - pt(12);
+                if(renaming == i)
+                {
+                    startfield(F_RENAME);
+                    sbui::textfield(F_RENAME, box(tx, y + pt(3), right - tx, pt(30)), renamed, sizeof(renamed), "split name", pt(14));
+                    if(sbui::submitted(F_RENAME) && renamed[0])
+                    {
+                        defformatstring(cmd, "splitrename %d %s", i, escapestring(renamed));
+                        sbui::run(cmd);
+                    }
+                    if(!editing(F_RENAME)) renaming = -1;
+                }
+                else
+                {
+                    string desc;
+                    describe(defs[i], desc);
+                    float dw = sbui::textwidth(desc, pt(12)) + pt(12);
+                    sbui::text(defs[i].name, tx, y + pt(9), pt(15), TEXT, 255, right - tx - dw - pt(10));
+                    tag(desc, right - dw, y + pt(8));
+                }
+                float ix = row.x + row.w - 2*pt(30) - pt(6);
+                if(sbui::iconbutton(box(ix, y + pt(3), pt(30), pt(30)), "pencil", "", pt(14), CONTROL, SUBTEXT, CONTROLHOVER))
+                {
+                    renaming = i;
+                    copystring(renamed, defs[i].name);
+                    fieldstarted = false;
+                }
+                if(sbui::iconbutton(box(ix + pt(33), y + pt(3), pt(30), pt(30)), "trash", "", pt(14), CONTROL, SUBTEXT, CONTROLHOVER))
+                {
+                    defformatstring(cmd, "splitremove %d", i);
+                    sbui::run(cmd);
+                    if(renaming >= i) renaming = -1;
+                    break;
+                }
+            }
+            sbui::endclip();
+            if(defs.empty()) sbui::text("no splits", view.x + pt(8), view.y + pt(8), pt(15), SUBTEXT);
+        }
+
+        static void addsplit(const char *cmd)
+        {
+            string name;
+            nextname(name);
+            defformatstring(full, "%s %s", cmd, escapestring(name));
+            if(sbui::run(full)) newname[0] = '\0';
+        }
+
+        static void drawpanel(float sw, float sh)
+        {
+            bool on = sbui::panelactive();
+            float w = pt(400), x = sw - w - pt(16), y = pt(16), h = sh - pt(32);
+            box card(x, y, w, h);
+            if(!on) sbui::fade(0.5f);
+            sbui::fill(card, CARD, on ? 245 : 190, pt(14));
+            sbui::outline(card, max(pt(1.5f), 1.0f), on ? PINK : CONTROLHOVER, 255, pt(14));
+            float px = x + pt(16), pw = w - pt(32), cy = y + pt(14);
+            sbui::text("splits", px, cy, pt(24), 0xFFFFFF);
+            if(sbui::iconbutton(box(px + pw - pt(34), cy, pt(34), pt(34)), "x", "", pt(15), CONTROL, TEXT, CONTROLHOVER))
+            {
+                sbui::showpanel(NULL);
+                hoverdef = -1;
+                return;
+            }
+            const char *key = on ? "Tab: world" : "Tab: panel";
+            float kw = sbui::textwidth(key, pt(14)) + pt(18);
+            box kb(px + pw - pt(42) - kw, cy + pt(4), kw, pt(26));
+            sbui::fill(kb, on ? CHOSEN : CONTROL, 255, pt(7));
+            sbui::text(key, kb.x + pt(9), kb.y + pt(5), pt(14), TEXT);
+            cy += pt(50);
+
+            if(!splitmap[0])
+            {
+                sbui::text("no map", px, cy, pt(16), SUBTEXT);
+                return;
+            }
+            static const char * const kindlabels[] = { "campaign", "flagrun", "race" };
+            int kind = -1;
+            loopi(3) if(!strcmp(splitkind, editkinds[i])) kind = i;
+            int k = sbui::pills(px, cy, kindlabels, 3, kind, pt(15));
+            if(k >= 0 && k != kind) setvar("spliteditkind", k);
+            cy += pt(15)*1.7f + pt(10);
+            sbui::text(splitmap, px, cy, pt(14), SUBTEXT, 255, pw);
+            cy += pt(24);
+
+            if(!editmode)
+            {
+                box row(px, cy, pw, pt(40));
+                sbui::fill(row, ROWSHADE, 255, pt(8));
+                sbui::icon("warning", px + pt(10), cy + pt(11), pt(18), 0xF5B041);
+                sbui::text("edit mode off", px + pt(36), cy + pt(11), pt(15), TEXT);
+                float bw = sbui::textwidth("edit mode", pt(14)) + pt(24);
+                if(sbui::button(box(px + pw - bw - pt(5), cy + pt(5), bw, pt(30)), "edit mode", pt(14), CONTROLHOVER, TEXT, 0x3A4459))
+                    sbui::runlater("speditlock = 0; edittoggle; speditlock = 1"); // the button is the confirmation single player modes ask for
+                cy += pt(50);
+            }
+
+            cy = drawsets(px, cy, pw);
+
+            float addh = pt(36), bottom = y + h - pt(16);
+            float savey = bottom - pt(40), addy = savey - pt(12) - 2*addh - pt(6), namey = addy - pt(8) - pt(36);
+            if(addingcondition) namey -= pt(36) + pt(8);
+            drawlist(box(px, cy, pw, namey - pt(12) - cy));
+
+            sbui::textfield(F_NAME, box(px, namey, pw, pt(36)), newname, sizeof(newname), "split name", pt(15));
+            if(addingcondition)
+            {
+                float cy2 = namey + pt(36) + pt(8), okw = pt(70);
+                if(!fieldstarted) { sbui::focusfield(F_CONDITION); fieldstarted = true; }
+                sbui::textfield(F_CONDITION, box(px, cy2, pw - okw - pt(6), pt(36)), condition, sizeof(condition), "condition", pt(15), sbui::FIELD_KEEPFOCUS);
+                bool add = sbui::submitted(F_CONDITION) || sbui::button(box(px + pw - okw, cy2, okw, pt(36)), "add", pt(15), PINK, 0xFFFFFF, 0xEB7590);
+                if(add && condition[0])
+                {
+                    string name;
+                    nextname(name);
+                    defformatstring(cmd, "splitaddwhen %s %s", escapestring(name), escapestring(condition));
+                    if(sbui::run(cmd)) { newname[0] = condition[0] = '\0'; addingcondition = false; }
+                }
+            }
+            static const char * const addlabels[] = { "selection", "aimed item", "condition", "map script" };
+            static const char * const addcmds[] = { "splitaddzone", "splitaddent", NULL, "splitaddscript" };
+            float gap = pt(6), bw = (pw - gap)/2;
+            loopi(4)
+            {
+                box ab(px + (i%2)*(bw + gap), addy + (i/2)*(addh + pt(6)), bw, addh);
+                bool on = i == 2 && addingcondition;
+                if(!sbui::iconbutton(ab, "plus", addlabels[i], pt(14), on ? CHOSEN : CONTROLHOVER, TEXT, on ? 0xA3385A : 0x3A4459)) continue;
+                if(addcmds[i]) addsplit(addcmds[i]);
+                else { addingcondition = !addingcondition; fieldstarted = false; }
+            }
+
+            if(unsaved)
+            {
+                defformatstring(save, "save set (%d change%s)", unsaved, unsaved == 1 ? "" : "s");
+                if(sbui::iconbutton(box(px, savey, pw, pt(40)), "disk", save, pt(16), PINK, 0xFFFFFF, 0xEB7590)) sbui::run("splitsave");
+            }
+            else
+            {
+                box saved(px, savey, pw, pt(40));
+                sbui::fill(saved, CONTROL, 255, pt(8));
+                float tw = sbui::textwidth("saved", pt(15)) + pt(24);
+                sbui::icon("check", saved.x + (pw - tw)/2, savey + pt(11), pt(18), 0x4ADE80);
+                sbui::text("saved", saved.x + (pw - tw)/2 + pt(24), savey + pt(11), pt(15), SUBTEXT);
+            }
+
+            const char *sets[65];
+            int nsets = 0;
+            loopi(min(setcount(), 64)) sets[nsets++] = game::setname(i)[0] ? game::setname(i) : "default";
+            sets[nsets++] = "new set..";
+            int chosen = sbui::menu(M_SET, sets, nsets, pt(15));
+            if(chosen == nsets - 1) { setedit = SET_NEW; setname[0] = '\0'; fieldstarted = false; }
+            else if(chosen > 0) runwith("splitsetchoose %s", sets[chosen]);
+            defformatstring(del, "delete set %s", chosenset[0] ? chosenset : "default");
+            const char *dels[1] = { del };
+            if(sbui::menu(M_DELSET, dels, 1, pt(15)) == 0) sbui::run("splitsetdelete");
+        }
+    }
+
+    // splitedit: shows or hides the split editor panel; splitedit 1 only shows it
+    ICOMMAND(splitedit, "s", (char *show),
+    {
+        bool up = sbui::shownpanel() == (sbui::drawfn)splitpanel::drawpanel;
+        if(up && !show[0]) { sbui::showpanel(NULL); hoverdef = -1; }
+        else if(!up) sbui::showpanel(splitpanel::drawpanel);
     });
 }

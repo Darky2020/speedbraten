@@ -117,6 +117,15 @@ namespace game
         return -1;
     }
 
+    int campaigncount() { return sizeof(campaigns)/sizeof(campaigns[0]); }
+    const char *campaignname(int i) { return i >= 0 && i < campaigncount() ? campaigns[i].name : ""; }
+    const char *campaignmapat(int i, int j)
+    {
+        if(i < 0 || i >= campaigncount() || j < 0) return NULL;
+        loopk(j) if(!campaigns[i].maps[k]) return NULL;
+        return campaigns[i].maps[j];
+    }
+
     // the first map of the map's campaign, NULL if it is in none
     const char *campaignfirst(const char *map)
     {
@@ -399,10 +408,29 @@ namespace game
     MOD(HVARP, runtimerrecordcolour, 0, 0xB0B0B0, 0xFFFFFF);
     ICOMMAND(hexcolour, "i", (int *colour), { defformatstring(hex, "%06X", *colour & 0xFFFFFF); result(hex); });
 
+    // the settings preview's run: before the start, running, then finished as a PB, faster and slower
+    static void previewrun(int &ticks, int &state, int &result)
+    {
+        int t = totalmillis%8000;
+        if(t < 1000) { ticks = 0; state = RUN_IDLE; result = FINISH_NONE; }
+        else if(t < 4000) { ticks = (11000 + t - 1000)/SIMTICK; state = RUN_RUNNING; result = FINISH_NONE; }
+        else
+        {
+            ticks = 14000/SIMTICK;
+            state = RUN_FINISHED;
+            result = t < 5333 ? FINISH_PB : t < 6666 ? FINISH_FASTER : FINISH_SLOWER;
+        }
+    }
+
     void drawruntimer(int w, int h)
     {
-        if(!runtimer || (runkind == RUNTIMER_NONE && !hudediting)) return;
-        const char *buf = formatruntime(runticks()*SIMTICK);
+        if(!runtimer || (runkind == RUNTIMER_NONE && !hudediting && !hudpreview)) return;
+        int ticks = runticks(), state = runstate, result = FINISH_NONE;
+        bool subvalid = subtickvalid;
+        int marginus = subtickmarginus;
+        if(hudpreview) { previewrun(ticks, state, result); subvalid = true; marginus = 2300; }
+        else if(state == RUN_FINISHED) result = splitsfinishresult();
+        const char *buf = formatruntime(ticks*SIMTICK);
         int tw = 0, th = 0;
         text_bounds(buf, tw, th);
         vec2 offset = vec2(runtimerx, runtimery).mul(vec2(w, h).div(runtimerscale));
@@ -413,8 +441,8 @@ namespace game
         hudmatrix.scale(runtimerscale, runtimerscale, 1);
         flushhudmatrix();
         int color = runtimeridlecolour;
-        if(runstate == RUN_RUNNING) color = runtimercolour;
-        else if(runstate == RUN_FINISHED) switch(splitsfinishresult())
+        if(state == RUN_RUNNING) color = runtimercolour;
+        else if(state == RUN_FINISHED) switch(result)
         {
             case FINISH_FASTER: color = runtimerfastercolour; break;
             case FINISH_SLOWER: color = runtimerslowercolour; break;
@@ -426,9 +454,9 @@ namespace game
 
         // right of the timer at half its size: how much earlier the finish would have been a tick less
         float scale = runtimerscale*0.5f;
-        if(runtimersubtick && runstate == RUN_FINISHED && subtickvalid)
+        if(runtimersubtick && state == RUN_FINISHED && subvalid)
         {
-            defformatstring(margin, "%.1f ms from %s", subtickmarginus/1000.0f, formatruntime(max(runticks() - 1, 0)*SIMTICK));
+            defformatstring(margin, "%.1f ms from %s", marginus/1000.0f, formatruntime(max(ticks - 1, 0)*SIMTICK));
             int mw = 0, mh = 0;
             text_bounds(margin, mw, mh);
             vec2 at = vec2((offset.x + tw)*runtimerscale + th*runtimerscale*0.3f, (offset.y + th)*runtimerscale - mh*scale*1.1f).div(scale);
@@ -441,7 +469,7 @@ namespace game
         }
 
         // the board's best under the timer, at half its size
-        const char *rec = runtimerrecord ? hubboardhud() : NULL;
+        const char *rec = !runtimerrecord ? NULL : hudpreview ? "#1 0:11.902 rex" : hubboardhud();
         if(!rec) return;
         int rw = 0, rh = 0;
         text_bounds(rec, rw, rh);

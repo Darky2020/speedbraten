@@ -2,7 +2,7 @@
 // one, or a random one every menubackgroundinterval seconds, crossfading over menubackgroundfade ms.
 VARP(menubackground, 0, 0, 2); // 0 tiles, 1 menubackgroundfile, 2 random
 SVARP(menubackgroundfile, "");
-VARP(menubackgroundinterval, 1, 30, 3600);
+VARP(menubackgroundinterval, 1, 60, 3600);
 VARP(menubackgroundfade, 0, 1000, 10000);
 VARP(menubackgroundlogo, 0, 1, 1);
 VARP(menubackgrounddim, 0, 0, 90); // percent of black over the image

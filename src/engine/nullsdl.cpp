@@ -287,6 +287,9 @@ void SDLCALL SDL_FreeSurface(SDL_Surface *surface)
 }
 int SDLCALL SDL_SetSurfaceBlendMode(SDL_Surface *surface, SDL_BlendMode blendMode) { return 0; }
 int SDLCALL SDL_GetColorKey(SDL_Surface *surface, Uint32 *key) { return -1; }
+SDL_Surface *SDLCALL SDL_ConvertSurfaceFormat(SDL_Surface *src, Uint32 pixel_format, Uint32 flags) { return NULL; }
+SDL_GLContext SDLCALL SDL_GL_GetCurrentContext(void) { return NULL; }
+SDL_RWops *SDLCALL SDL_RWFromConstMem(const void *mem, int size) { return NULL; }
 
 // Whole-surface copy with per-channel format conversion; the engine only blits one
 // surface onto a same-sized one to change its pixel format.

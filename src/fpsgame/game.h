@@ -390,7 +390,9 @@ struct fpsstate
     int ammo[NUMGUNS];
     int aitype, skill;
 
-    fpsstate() : maxhealth(100), aitype(AI_NONE), skill(0) {}
+    bool practicegiven; // holds a practice loadout, until the next spawn
+
+    fpsstate() : maxhealth(100), aitype(AI_NONE), skill(0), practicegiven(false) {}
 
     void baseammo(int gun, int k = 2, int scale = 1)
     {
@@ -453,6 +455,7 @@ struct fpsstate
 
     void respawn()
     {
+        practicegiven = false;
         maxhealth = 100;
         health = maxhealth;
         armour = 0;
@@ -1276,6 +1279,9 @@ namespace server
     extern void snapstate(snapio &s);
     extern void forcenextracerules(int on);
     extern void forcegamespeed(int speed);
+    extern void practiceinvincible(bool on);
+    // vals: health, armour, armour type, quad seconds, then ammo from GUN_SG to GUN_PISTOL
+    extern void practicegive(const int *vals);
     extern void hashpassword(int cn, int sessionid, const char *pwd, char *result, int maxlen = MAXSTRLEN);
     extern int msgsizelookup(int msg);
     extern bool serveroption(const char *arg);

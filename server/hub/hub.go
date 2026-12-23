@@ -422,6 +422,7 @@ func (h *Hub) join(p *player, want string) {
 	}
 	for _, l := range h.lobbies {
 		h.send(p, MsgLobby, lobbyMsg(l))
+		h.statsTo(p, l)
 	}
 	if p.name != "" {
 		h.broadcast(MsgPlayer, h.playerMsg(p))

@@ -103,10 +103,20 @@ namespace game
     void drawspeedometer(int w, int h)
     {
         fpsent *d = hudplayer();
-        if(!speedometer || d->state == CS_EDITING || d->state == CS_SPECTATOR) return;
+        if(!speedometer || (!hudpreview && (d->state == CS_EDITING || d->state == CS_SPECTATOR))) return;
         vec v = vec(d->vel).add(d->falling);
         float speed2 = v.magnitude2(), speed3 = v.magnitude();
-        if(speedometersmooth)
+        if(hudpreview)
+        {
+            // sweeps up past the fastest band and back, with some vertical speed, so every band shows
+            int top = 0;
+            loopv(getbands()) top = max(top, bands[i].speed);
+            top = max(top + 200, 600);
+            float phase = (totalmillis%6000)/6000.0f, vz = 150*sinf(phase*2*M_PI);
+            speed2 = top*(phase < 0.5f ? phase*2 : 2 - phase*2);
+            speed3 = sqrtf(speed2*speed2 + vz*vz);
+        }
+        else if(speedometersmooth)
         {
             int dt = totalmillis - lastsmoothmillis;
             if(d != lastsmoothplayer || dt < 0 || dt > 1000) { smoothspeed2 = speed2; smoothspeed3 = speed3; }

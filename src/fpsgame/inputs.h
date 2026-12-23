@@ -303,6 +303,12 @@ namespace game
     extern void statsrecord(const inputrun &run, const replayinfo &info, const char *replay, const uchar *content = NULL);
     extern void statsreplaymoved(const char *from, const char *to);
     extern bool statspbreplay(const char *map, const char *kind, int mode, bool segmented, int &side, char *file);
+    // replayfile.cpp: the replay browser's list, built in steps
+    extern void replaylistbegin();
+    extern int replaylistload(int ms);
+    extern int replaylisttotal();
+    extern int replayrefilter();
+    extern void replaylistedsize(char *out, int len);
     extern void statspbreplays(vector<char *> &files);
     extern void statsassistedreplays(vector<char *> &files);
     extern int statsversion();

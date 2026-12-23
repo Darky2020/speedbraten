@@ -16,6 +16,7 @@ engine/nullgl.cpp
 engine/nullsdl.cpp
 engine/huddraw.cpp
 engine/sbui.cpp
+engine/sbui_icons.h
 engine/simloop.cpp
 engine/sysinfo.cpp
 engine/varstate.h
@@ -28,6 +29,11 @@ fpsgame/ghost.cpp
 fpsgame/hub.cpp
 fpsgame/hudedit.cpp
 fpsgame/hubview.cpp
+fpsgame/settingsview.cpp
+fpsgame/replayview.cpp
+fpsgame/mapview.cpp
+fpsgame/statsview.cpp
+fpsgame/cleanupview.cpp
 fpsgame/inputdisplay.cpp
 fpsgame/inputs.cpp
 fpsgame/inputs.h
@@ -47,6 +53,7 @@ fpsgame/splits.cpp
 fpsgame/stats.cpp
 fpsgame/tells.cpp
 fpsgame/practice.cpp
+fpsgame/loadout.cpp
 shared/detmath.h
 shared/hubproto.h
 shared/noise.cpp

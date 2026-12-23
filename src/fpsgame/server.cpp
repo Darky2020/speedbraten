@@ -1100,6 +1100,26 @@ namespace server
         changegamespeed(speed);
     }
 
+    // practice aids for the player of a local game: no damage, and a given loadout
+    static bool invincibleon = false;
+    void practiceinvincible(bool on) { invincibleon = on; }
+
+    void practicegive(const int *vals)
+    {
+        loopv(clients)
+        {
+            clientinfo *ci = clients[i];
+            if(!ci->local || ci->state.aitype != AI_NONE) continue;
+            gamestate &gs = ci->state;
+            gs.health = vals[0];
+            gs.maxhealth = max(100, vals[0]);
+            gs.armour = vals[1];
+            gs.armourtype = vals[2];
+            gs.quadmillis = vals[3]*1000;
+            loopj(GUN_PISTOL - GUN_SG + 1) gs.ammo[GUN_SG + j] = vals[4 + j];
+        }
+    }
+
     int scaletime(int t) { return t*gamespeed; }
 
     SVAR(serverauth, "");
@@ -2062,6 +2082,7 @@ namespace server
     {
         gamestate &ts = target->state;
         if(target==actor && raceruleson) damage = 0;
+        if(invincibleon && target->local && target->state.aitype == AI_NONE) damage = 0;
         ts.dodamage(damage);
         if(target!=actor && !isteam(target->team, actor->team)) actor->state.damage += damage;
         sendf(-1, 1, "ri6", N_DAMAGE, target->clientnum, actor->clientnum, damage, ts.armour, ts.health);
