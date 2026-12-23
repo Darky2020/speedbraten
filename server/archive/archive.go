@@ -12,8 +12,11 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	pathpkg "path"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -105,13 +108,13 @@ func (a *Archive) Sync(src Source) (string, error) {
 		return "", err
 	}
 	var added []file
-	removed := 0
+	var removed []string
 	for p := range have {
 		if _, ok := want[p]; !ok {
 			if err := os.Remove(filepath.Join(a.Dir, filepath.FromSlash(p))); err != nil {
 				return "", err
 			}
-			removed++
+			removed = append(removed, p)
 		}
 	}
 	for p, f := range want {
@@ -137,7 +140,7 @@ func (a *Archive) Sync(src Source) (string, error) {
 	}
 	msg := ""
 	if strings.TrimSpace(status) != "" {
-		msg = message(added, removed)
+		msg = message(want, have, added, removed)
 		if _, err := a.git("-c", "user.name=speedbraten hub", "-c", "user.email=hub@speedbraten.invalid", "commit", "-q", "-m", msg); err != nil {
 			return "", err
 		}
@@ -241,26 +244,110 @@ func label(k board.Key) string {
 	return k.MapLabel() + " — " + k.KindLabel()
 }
 
-func message(added []file, removed int) string {
+// what a file name says about its run
+type oldFile struct {
+	dir  string
+	rank int
+	ms   int64
+	name string
+	run  int64
+}
+
+var fileName = regexp.MustCompile(`^(\d+)_(\d+)-(\d\d)-(\d\d\d)_(.*)_run(\d+)\.sbr$`)
+
+func parseFile(path string) (oldFile, bool) {
+	dir, base := pathpkg.Split(path)
+	m := fileName.FindStringSubmatch(base)
+	if m == nil {
+		return oldFile{}, false
+	}
+	n := func(s string) int64 { v, _ := strconv.ParseInt(s, 10, 64); return v }
+	return oldFile{dir: strings.TrimSuffix(dir, "/"), rank: int(n(m[1])), ms: n(m[2])*60000 + n(m[3])*1000 + n(m[4]), name: m[5], run: n(m[6])}, true
+}
+
+// The commit message: the runs new to the repository (a new #1 is a record, with the time it beat),
+// and the runs that left it. Files renamed for a new rank or name are not news.
+func message(want map[string]file, have map[string]bool, added []file, removed []string) string {
+	wantRun := map[int64]file{}
+	labels := map[string]string{}
+	for _, f := range want {
+		wantRun[f.entry.Run] = f
+		labels[pathpkg.Dir(f.path)] = label(f.key)
+	}
+	haveRun := map[int64]oldFile{}
+	oldFirst := map[string]oldFile{}
+	for p := range have {
+		if o, ok := parseFile(p); ok {
+			haveRun[o.run] = o
+			if o.rank == 1 {
+				oldFirst[o.dir] = o
+			}
+		}
+	}
+
 	sort.Slice(added, func(i, j int) bool { return added[i].path < added[j].path })
 	var lines []string
+	records := 0
 	for _, f := range added {
-		lines = append(lines, fmt.Sprintf("%s: #%d %s %s", label(f.key), f.entry.Rank, board.Time(f.entry.MS), f.entry.Name))
+		if _, known := haveRun[f.entry.Run]; known {
+			continue
+		}
+		line := fmt.Sprintf("%s: #%d %s by %s", label(f.key), f.entry.Rank, board.Time(f.entry.MS), f.entry.Name)
+		if f.entry.Rank == 1 {
+			records++
+			line = fmt.Sprintf("%s: new record %s by %s", label(f.key), board.Time(f.entry.MS), f.entry.Name)
+			if o, ok := oldFirst[pathpkg.Dir(f.path)]; ok && o.run != f.entry.Run {
+				name := o.name
+				if w, ok := wantRun[o.run]; ok {
+					name = w.entry.Name
+				}
+				line += fmt.Sprintf(" (was %s by %s)", board.Time(o.ms), name)
+			}
+		}
+		lines = append(lines, line)
 	}
-	subject := "update the boards"
+	news := len(lines)
+	sort.Strings(removed)
+	for _, p := range removed {
+		o, ok := parseFile(p)
+		if !ok {
+			continue
+		}
+		if _, still := wantRun[o.run]; still {
+			continue
+		}
+		where := labels[o.dir]
+		if where == "" {
+			where = o.dir
+		}
+		lines = append(lines, fmt.Sprintf("%s: %s by %s left the top", where, board.Time(o.ms), o.name))
+	}
+
+	var subject string
 	switch {
-	case len(added) == 1:
-		subject = lines[0]
-		lines = nil
-	case len(added) > 1:
-		subject = fmt.Sprintf("%d new replays", len(added))
-	case removed > 0:
-		subject = fmt.Sprintf("remove %d replays", removed)
-	}
-	if len(lines) == 0 {
-		return subject
+	case len(lines) == 1:
+		return lines[0]
+	case news > 1 && records > 0:
+		subject = fmt.Sprintf("%d new runs, %d record%s", news, records, plural(records))
+	case news > 1:
+		subject = fmt.Sprintf("%d new runs", news)
+	case news == 1:
+		subject, lines = lines[0], lines[1:]
+	case len(lines) > 1:
+		subject = fmt.Sprintf("%d runs left the top", len(lines))
+	case len(added) > 0 || len(removed) > 0:
+		return "rename replay files"
+	default:
+		return "update the README"
 	}
 	return subject + "\n\n" + strings.Join(lines, "\n")
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
 }
 
 func link(path string) string {

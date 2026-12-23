@@ -106,7 +106,7 @@ func TestSyncKeepsTopRunsPushedAndInStep(t *testing.T) {
 	if got := files(t, remote); strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("first sync pushed %v, want %v", got, want)
 	}
-	if !strings.HasPrefix(msg, "5 new replays") {
+	if !strings.HasPrefix(msg, "5 new runs, 3 records\n\n") {
 		t.Errorf("message %q", msg)
 	}
 	data, _ := os.ReadFile(filepath.Join(a.Dir, "flagrun/forge/effic-ctf/1_0-10-000_p1_run1.sbr"))
@@ -125,8 +125,15 @@ func TestSyncKeepsTopRunsPushedAndInStep(t *testing.T) {
 
 	// a new #1 pushes the others down and the old #3 out
 	src.boards[0].Entries = entries(6, 1, 2, 3)
-	if _, err := a.Sync(src); err != nil {
+	msg, err = a.Sync(src)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if want := "2 new runs, 1 record\n\nforge — flagrun, effic ctf: new record 0:10.000 by p6 (was 0:10.000 by p1)\nforge — flagrun, effic ctf: #2 0:11.000 by p1"; msg == want {
+		t.Fatalf("moved runs counted as new: %q", msg)
+	}
+	if want := "forge — flagrun, effic ctf: new record 0:10.000 by p6 (was 0:10.000 by p1)\n\nforge — flagrun, effic ctf: 0:12.000 by p3 left the top"; msg != want {
+		t.Errorf("new record message %q, want %q", msg, want)
 	}
 	got := strings.Join(files(t, remote), " ")
 	for _, p := range []string{"1_0-10-000_p6_run6", "2_0-11-000_p1_run1", "3_0-12-000_p2_run2"} {
@@ -199,5 +206,37 @@ func TestNamesInAnyScriptStayInFileNames(t *testing.T) {
 	readme, _ := os.ReadFile(filepath.Join(a.Dir, "README.md"))
 	if !strings.Contains(string(readme), "(campaign/mpsp6a/SP/1_0-10-000__Ur_%C5%87") {
 		t.Errorf("README link not escaped:\n%s", readme)
+	}
+}
+
+func TestMessages(t *testing.T) {
+	a, _, src := setup(t)
+	k := board.Key{Map: "forge", Kind: "flagrun", Mode: 17}
+	src.boards = []*board.Board{{Key: k, Entries: entries(1, 2)}}
+	if _, err := a.Sync(src); err != nil {
+		t.Fatal(err)
+	}
+	steps := []struct {
+		runs []int64
+		name string
+		want string
+	}{
+		{[]int64{1, 2, 3}, "", "forge — flagrun, effic ctf: #3 0:12.000 by p3"},
+		{[]int64{1, 2, 3}, "=DK=p2", "rename replay files"},
+		{[]int64{1, 3}, "", "forge — flagrun, effic ctf: 0:11.000 by =DK=p2 left the top"},
+		{[]int64{1, 3}, "", ""},
+	}
+	for i, st := range steps {
+		src.boards[0].Entries = entries(st.runs...)
+		if st.name != "" {
+			src.boards[0].Entries[1].Name = st.name
+		}
+		msg, err := a.Sync(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if msg != st.want {
+			t.Errorf("step %d: %q, want %q", i, msg, st.want)
+		}
 	}
 }
