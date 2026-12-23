@@ -1436,6 +1436,7 @@ int main(int argc, char **argv)
 #ifdef HEADLESS
             case 'V': game::resimverify(&argv[i][2]); break;
             case 'L': game::resimlivemode(); break;
+            case 'm': game::resimmapversions(&argv[i][2]); break;
 #endif
 #ifdef ANTICHEAT
             case 'e': anticheatenabled = 1; break;

@@ -7,6 +7,7 @@
 #include "inputs.h"
 #include "replayio.h"
 #include "hubproto.h"
+#include "blake3.h"
 
 extern bool findhubmapsfirst;
 extern int naturalsort(const char *a, const char *b);
@@ -329,11 +330,17 @@ namespace game
     static int mapdownloadmode = INT_MAX; // the mode to load the map in once it is here, INT_MAX: none
     static vector<uchar> mapdownloadcfg, mapdownloadogz;
     enum { MAPFILE_OGZ = 0, MAPFILE_CFG, MAXMAPFILE = 32<<20 };
+    // a map version (hubgetmapversion) downloads like a map named by its hash; a hub older than
+    // versions never answers, so the request gives up after a while without data
+    static bool mapdownloadversion = false;
+    static int mapdownloadat = 0;
+    enum { MAPVERSIONWAIT = 15000 };
 
     static void mapdownloadend()
     {
         mapdownload[0] = '\0';
         mapdownloadmode = INT_MAX;
+        mapdownloadversion = false;
         mapdownloadcfg.setsize(0);
         mapdownloadogz.setsize(0);
     }
@@ -362,9 +369,66 @@ namespace game
         return ok;
     }
 
+    static void mapversiondata(int size, int offset, const uchar *data, int len)
+    {
+        string hex;
+        copystring(hex, mapdownload);
+        vector<uchar> &buf = mapdownloadogz;
+        if(!size) { mapdownloadend(); mapversionarrived(hex, false); return; }
+        if(offset != buf.length() || size > MAXMAPFILE || offset + len > size)
+        {
+            mapdownloadend();
+            mapversionarrived(hex, false);
+            return;
+        }
+        buf.put(data, len);
+        mapdownloadat = totalmillis;
+        if(buf.length() < size) return;
+        // a cfg is named by its hash over LF line ends
+        bool same = false;
+        loopi(2)
+        {
+            vector<uchar> bytes;
+            bytes.put(buf.getbuf(), buf.length());
+            if(i)
+            {
+                int n = 0;
+                loopj(bytes.length()) if(bytes[j] != '\r' || j+1 >= bytes.length() || bytes[j+1] != '\n') bytes[n++] = bytes[j];
+                if(n == bytes.length()) break;
+                bytes.setsize(n);
+            }
+            uchar hash[32];
+            blake3_hasher h;
+            blake3_hasher_init(&h);
+            blake3_hasher_update(&h, bytes.getbuf(), bytes.length());
+            blake3_hasher_finalize(&h, hash, sizeof(hash));
+            string got;
+            sbr2::tohex(hash, 32, got);
+            got[64] = '\0';
+            if(!strcmp(got, hex)) { same = true; break; }
+        }
+        bool ok = false;
+        if(same)
+        {
+            defformatstring(file, "mapversions/%s", hex);
+            defformatstring(partfile, "%s.part", file);
+            string dst, part;
+            copystring(dst, findfile(path(file, true), "w"));
+            copystring(part, findfile(path(partfile, true), "w"));
+            stream *f = openrawfile(path(partfile, true), "wb");
+            ok = f && f->write(buf.getbuf(), buf.length()) == size_t(buf.length());
+            delete f;
+            if(ok) { remove(dst); ok = rename(part, dst) == 0; }
+            if(!ok) remove(part);
+        }
+        mapdownloadend();
+        mapversionarrived(hex, ok);
+    }
+
     static void mapdata(const char *name, int role, int size, int offset, const uchar *data, int len)
     {
         if(!mapdownload[0] || strcmp(name, mapdownload)) return;
+        if(mapdownloadversion) { if(role == MAPFILE_OGZ) mapversiondata(size, offset, data, len); return; }
         if(role == MAPFILE_OGZ && !size) { mapdownloadend(); return; }
         vector<uchar> &buf = role == MAPFILE_CFG ? mapdownloadcfg : mapdownloadogz;
         if((role != MAPFILE_OGZ && role != MAPFILE_CFG) || offset != buf.length() || size > MAXMAPFILE || offset + len > size)
@@ -409,6 +473,20 @@ namespace game
         copystring(mapdownload, name);
         mapdownloadmode = mode;
         conoutf("asking the hub for %s..", name);
+        return true;
+    }
+
+    // asks the hub for a version of a map file by its BLAKE3 (hex); mapversionarrived hears how it went
+    bool hubgetmapversion(const char *hex)
+    {
+        if(mapdownload[0] || !hubready() || strlen(hex) != 64) return false;
+        vector<uchar> p;
+        sbr2::byteswriter w(p);
+        puttext(w, hex);
+        if(!hubsend(HM_GETMAPVERSION, p.getbuf(), p.length())) return false;
+        copystring(mapdownload, hex);
+        mapdownloadversion = true;
+        mapdownloadat = totalmillis;
         return true;
     }
 
@@ -1767,6 +1845,13 @@ namespace game
     // keeps the channel open while hubhost is set; mirrors witnessupdate's key handling
     void hubupdate()
     {
+        if(mapdownloadversion && totalmillis - mapdownloadat > MAPVERSIONWAIT)
+        {
+            string hex;
+            copystring(hex, mapdownload);
+            mapdownloadend();
+            mapversionarrived(hex, false);
+        }
         defformatstring(addr, "%s:%d", hubhost, hubport);
         uchar key[32], learned[32];
         bool known = !strcmp(hubkeyfor, addr) && sbr2::fromhex(hubkey, key, 32);

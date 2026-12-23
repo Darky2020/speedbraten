@@ -7,6 +7,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -198,6 +199,55 @@ func TestRaceThumbs(t *testing.T) {
 	for _, name := range []string{"speed2", "missing", "../hub"} {
 		if got := ask(name); len(got) != 0 {
 			t.Fatalf("%q: %d bytes, want none", name, len(got))
+		}
+	}
+}
+
+func TestGetMapVersion(t *testing.T) {
+	f := newFixture(t)
+	dir := t.TempDir()
+	stored := strings.Repeat("ab", 32)
+	data := make([]byte, 100<<10)
+	rand.Read(data)
+	os.WriteFile(filepath.Join(dir, stored), data, 0o644)
+	a := f.connect(newKey(), "1.1.1.1", "alice")
+	ask := func(hash string) {
+		var q writer
+		q.str(hash)
+		a.send(MsgGetMapVersion, q.b)
+	}
+	receive := func(hash string) []byte {
+		t.Helper()
+		var got []byte
+		for {
+			m := a.expect(MsgMapData)
+			n, role, size, off := m.r.str(64), m.r.u(), m.r.u(), m.r.u()
+			if n != hash || role != MapOgz || off != uint64(len(got)) {
+				t.Fatalf("piece of %q role %d at %d after %d bytes", n, role, off, len(got))
+			}
+			got = append(got, m.r.b...)
+			if uint64(len(got)) == size {
+				return got
+			}
+		}
+	}
+
+	// a hub without versions has none
+	ask(stored)
+	if got := receive(stored); len(got) != 0 {
+		t.Fatal("a version from a hub without any")
+	}
+	f.h.mu.Lock()
+	f.h.cfg.MapVersions = dir
+	f.h.mu.Unlock()
+	ask(stored)
+	if got := receive(stored); !bytes.Equal(got, data) {
+		t.Fatal("the version arrived changed")
+	}
+	for _, hash := range []string{strings.Repeat("cd", 32), "../" + stored[3:], strings.ToUpper(stored), "ab"} {
+		ask(hash)
+		if got := receive(hash); len(got) != 0 {
+			t.Fatalf("%q: got %d bytes", hash, len(got))
 		}
 	}
 }

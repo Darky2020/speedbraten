@@ -142,6 +142,7 @@ func main() {
 	siteDB := flag.String("sitedb", "", "the leaderboard site's site.db (its moderation); default <data dir>/site.db")
 	maps := flag.String("maps", "", "game data dir whose packages/base maps players may download (the witness's)")
 	raceMaps := flag.String("racemaps", "", "package dir of the race maps (<dir>/packages/base), listed and downloadable")
+	mapVersions := flag.String("mapversions", "", "the witness's map versions (<witness data dir>/mapversions), downloadable by hash for replays")
 	servers := flag.String("servers", "", "file of the game servers online life may be played on: \"host port label\" per line")
 	legacy := flag.String("legacy", "", "dir of the legacy flagrun records' ghosts and cut demos (tools/legacyflagruns.py --out)")
 	releases := flag.String("releases", "https://api.github.com/repos/Darky2020/speedbraten/releases/latest", "GitHub API URL of the newest client release, \"\" for none")
@@ -162,7 +163,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	cfg := hub.Config{Key: key, DB: filepath.Join(*dir, "hub.db"), Admins: adm, Maps: *maps, RaceMaps: *raceMaps, Legacy: *legacy, Servers: *servers}
+	cfg := hub.Config{Key: key, DB: filepath.Join(*dir, "hub.db"), Admins: adm, Maps: *maps, RaceMaps: *raceMaps, MapVersions: *mapVersions, Legacy: *legacy, Servers: *servers}
 	if *raceMaps != "" {
 		cfg.Thumbs = filepath.Join(*dir, "thumbs")
 	}

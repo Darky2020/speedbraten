@@ -385,6 +385,8 @@ namespace game
     extern void hubspectateleave();
     // file: the replay file it was read from, or NULL
     extern void playinputrun(const inputrun &run, const char *file = NULL);
+    extern bool mapversionpath(const char *path);
+    extern bool replayfetchesversions;
     extern void viewinputrun(const inputrun &run, const char *file);
     extern bool inputreplayactive();
     extern bool replayviewinputs(const inputattempt *&a, int &tick);

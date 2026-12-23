@@ -2958,16 +2958,17 @@
          addmsg(N_EDITMODE, "ri", on ? 1 : 0);
          if(player1->state==CS_DEAD) deathstate(player1, true);
          else if(player1->state==CS_EDITING && player1->editstate==CS_DEAD) showscores(false);
-@@ -647,6 +660,8 @@
+@@ -647,6 +660,9 @@
          }
          //NEW END
  
++        replaymapload();
 +        runtimermapstart(mode, !multiplayer(false));
 +        if(!multiplayer(false)) { inputmapstart(name, mode); resetsimclock(1000); }
          if(multiplayer(false) && !m_mp(mode))
          {
              conoutf(CON_ERROR, "mode %s (%d) not supported in multiplayer", server::modename(gamemode), gamemode);
-@@ -657,10 +672,16 @@
+@@ -657,10 +673,16 @@
          nextmode = mode;
          mapstart = lastmillis; //NEW
          if(!demoplayback) gametimestamp = time(NULL); //NEW
@@ -2985,7 +2986,7 @@
          {
              emptymap(0, true, name);
              senditemstoserver = false;
-@@ -712,8 +733,9 @@
+@@ -712,8 +734,9 @@
  
      void changemap(const char *name, int mode) // request map change, server may ignore
      {
@@ -2996,7 +2997,7 @@
              server::forcemap(name, mode);
              if(!isconnected()) localconnect();
          }
-@@ -727,7 +749,7 @@
+@@ -727,7 +750,7 @@
  
      void forceintermission()
      {
@@ -3005,7 +3006,7 @@
          else addmsg(N_FORCEINTERMISSION, "r");
      }
  
-@@ -763,6 +785,7 @@
+@@ -763,6 +786,7 @@
  
      void edittrigger(const selinfo &sel, int op, int arg1, int arg2, int arg3, const VSlot *vs)
      {
@@ -3013,7 +3014,7 @@
          if(m_edit) switch(op)
          {
              case EDIT_FLIP:
-@@ -918,7 +941,7 @@
+@@ -918,7 +942,7 @@
      void pausegame(bool val)
      {
          if(!connected) return;
@@ -3022,7 +3023,7 @@
          else addmsg(N_PAUSEGAME, "ri", val ? 1 : 0);
      }
      ICOMMAND(pausegame, "i", (int *val), pausegame(*val > 0));
-@@ -929,29 +952,31 @@
+@@ -929,29 +953,31 @@
          else printvar(id, gamepaused ? 1 : 0); 
      });
  
@@ -3059,7 +3060,7 @@
      bool addmsg(int type, const char *fmt, ...)
      {
          if(!connected) return false;
-@@ -1002,17 +1027,7 @@
+@@ -1002,17 +1028,7 @@
          }
          int num = nums || numf ? 0 : numi, msgsize = server::msgsizelookup(type);
          if(msgsize && num!=msgsize) { fatal("inconsistent msg size for %d (%d != %d)", type, num, msgsize); }
@@ -3078,7 +3079,7 @@
          return true;
      }
  
-@@ -1044,6 +1059,9 @@
+@@ -1044,6 +1060,9 @@
  
      void gamedisconnect(bool cleanup)
      {
@@ -3088,7 +3089,7 @@
          if(remote) stopfollowing();
          ignores.setsize(0);
          connected = remote = false;
-@@ -1087,6 +1105,8 @@
+@@ -1087,6 +1106,8 @@
          extern void clearpings();
          clearpings();
          //NEW END
@@ -3097,7 +3098,7 @@
      }
  
      VARP(teamcolorchat, 0, 1, 1);
-@@ -1094,6 +1114,7 @@
+@@ -1094,6 +1115,7 @@
  
      void toserver(char *text) 
      { 
@@ -3105,7 +3106,7 @@
          conoutf(CON_CHAT, "%s:\f0 %s", chatcolorname(player1), text);
          extern void sendmessages();                     //NEW
          if(mod::bouncerserverhost.host) sendmessages(); //NEW
-@@ -1103,7 +1124,7 @@
+@@ -1103,7 +1125,7 @@
      }
      COMMANDN(say, toserver, "C");
  
@@ -3114,7 +3115,7 @@
      COMMAND(sayteam, "C");
  
      ICOMMAND(servcmd, "C", (char *cmd), addmsg(N_SERVCMD, "rs", cmd));
-@@ -1230,6 +1251,7 @@
+@@ -1230,6 +1252,7 @@
  
      void sendmessages()
      {
@@ -3122,7 +3123,7 @@
          packetbuf p(MAXTRANS);
          if(sendcrc)
          {
-@@ -1255,7 +1277,8 @@
+@@ -1255,7 +1278,8 @@
              messagereliable = false;
              messagecn = -1;
          }
@@ -3132,7 +3133,7 @@
          {
              putint(p, N_PING);
              putint(p, addping()); //NEW
-@@ -1300,6 +1323,15 @@
+@@ -1300,6 +1324,15 @@
          lastupdate = totalmillis;
          sendpositions();
          sendmessages();
@@ -3148,7 +3149,7 @@
          flushclient();
      }
  
-@@ -1307,7 +1339,7 @@
+@@ -1307,7 +1340,7 @@
      {
          packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
          putint(p, N_CONNECT);
@@ -3157,7 +3158,7 @@
          putint(p, player1->playermodel);
          string hash = "";
          if(connectpass[0])
-@@ -1541,8 +1573,13 @@
+@@ -1541,8 +1574,13 @@
                  fullyconnected = true;      //NEW
                  rebindpingport();           //NEW
                  mod::extinfo::connect();    //NEW
@@ -3173,7 +3174,7 @@
                  break;
              }
  
-@@ -1563,7 +1600,7 @@
+@@ -1563,7 +1601,7 @@
  
              case N_GAMESPEED:
              {
@@ -3182,7 +3183,7 @@
                  fpsent *a = cn >= 0 ? getclient(cn) : NULL;
                  if(!demopacket || demogamespeed) gamespeed = val; //NEW  || demogamespeed
                  extern int slowmosp;
-@@ -1623,13 +1660,15 @@
+@@ -1623,13 +1661,15 @@
                  getstring(text, p);
                  filtertext(text, text, false);
                  fixmapname(text);
@@ -3200,7 +3201,7 @@
                  else senditemstoserver = false;
                  break;
              }
-@@ -1639,6 +1678,7 @@
+@@ -1639,6 +1679,7 @@
                  int cn = getint(p);
                  fpsent *d = cn==player1->clientnum ? player1 : newclient(cn);
                  if(!d) break;
@@ -3208,7 +3209,7 @@
                  if(d==player1)
                  {
                      if(editmode) toggleedit();
-@@ -1655,7 +1695,7 @@
+@@ -1655,7 +1696,7 @@
                  int n;
                  while((n = getint(p))>=0 && !p.overread())
                  {
@@ -3217,7 +3218,7 @@
                      getint(p); // type
                  }
                  break;
-@@ -1745,7 +1785,7 @@
+@@ -1745,7 +1786,7 @@
              {
                  if(d)
                  {
@@ -3226,7 +3227,7 @@
                      d->respawn();
                  }
                  parsestate(d, p);
-@@ -1761,6 +1801,15 @@
+@@ -1761,6 +1802,15 @@
                  int scn = getint(p);
                  fpsent *s = getclient(scn);
                  if(!s) { parsestate(NULL, p); break; }
@@ -3242,7 +3243,7 @@
                  if(s->state==CS_DEAD && s->lastpain) saveragdoll(s);
                  if(s==player1)
                  {
-@@ -1775,7 +1824,9 @@
+@@ -1775,7 +1825,9 @@
                  {
                      showscores(false);
                      lasthit = 0;
@@ -3252,7 +3253,7 @@
                  if(cmode) cmode->respawned(s);
  				ai::spawned(s);
                  addmsg(N_SPAWN, "rcii", s, s->lifesequence, s->gunselect);
-@@ -1789,7 +1840,7 @@
+@@ -1789,7 +1841,7 @@
                  loopk(3) from[k] = getint(p)/DMF;
                  loopk(3) to[k] = getint(p)/DMF;
                  fpsent *s = getclient(scn);
@@ -3261,7 +3262,7 @@
                  if(gun>GUN_FIST && gun<=GUN_PISTOL && s->ammo[gun]) s->ammo[gun]--;
                  s->gunselect = clamp(gun, (int)GUN_FIST, (int)GUN_PISTOL);
                  s->gunwait = guns[s->gunselect].attackdelay;
-@@ -1804,7 +1855,7 @@
+@@ -1804,7 +1856,7 @@
              {
                  int ecn = getint(p), gun = getint(p), id = getint(p);
                  fpsent *e = getclient(ecn);
@@ -3270,7 +3271,7 @@
                  explodeeffects(gun, e, false, id);
                  break;
              }
-@@ -1817,7 +1868,7 @@
+@@ -1817,7 +1869,7 @@
                      health = getint(p);
                  fpsent *target = getclient(tcn),
                         *actor = getclient(acn);
@@ -3279,7 +3280,7 @@
                  target->armour = armour;
                  target->health = health;
                  if(actor != target && !isteam(actor->team, target->team)) actor->damagedealt += damage; //NEW
-@@ -1832,7 +1883,7 @@
+@@ -1832,7 +1884,7 @@
                  fpsent *target = getclient(tcn);
                  vec dir;
                  loopk(3) dir[k] = getint(p)/DNF;
@@ -3288,7 +3289,7 @@
                  break;
              }
  
-@@ -1842,6 +1893,7 @@
+@@ -1842,6 +1894,7 @@
                  fpsent *victim = getclient(vcn),
                         *actor = getclient(acn);
                  if(!actor) break;
@@ -3296,7 +3297,7 @@
                  actor->frags = frags;
                  if(m_teammode) setteaminfo(actor->team, tfrags);
                  extern int hidefrags;
-@@ -1851,6 +1903,8 @@
+@@ -1851,6 +1904,8 @@
                      particle_textcopy(actor->abovehead(), ds, PART_TEXT, 2000, 0x32FF64, 4.0f, -8);
                  }
                  if(!victim) break;
@@ -3305,7 +3306,7 @@
                  killed(victim, actor);
                  if(actor!=victim && isteam(actor->team, victim->team)) actor->teamkills++; //NEW
                  break;
-@@ -1891,6 +1945,13 @@
+@@ -1891,6 +1946,13 @@
                      int cn = getint(p);
                      if(p.overread() || cn<0) break;
                      fpsent *d = (cn == player1->clientnum ? player1 : newclient(cn));
@@ -3319,7 +3320,7 @@
                      parsestate(d, p, true);
                  }
                  break;
-@@ -1899,7 +1960,7 @@
+@@ -1899,7 +1961,7 @@
              case N_ITEMSPAWN:
              {
                  int i = getint(p);
@@ -3328,7 +3329,7 @@
                  entities::setspawn(i, true);
                  ai::itemspawned(i);
                  playsound(S_ITEMSPAWN, &entities::ents[i]->o, NULL, 0, 0, 0, -1, 0, 1500);
-@@ -1915,6 +1976,7 @@
+@@ -1915,6 +1977,7 @@
              case N_ITEMACC:            // server acknowledges that I picked up this item
              {
                  int i = getint(p), cn = getint(p);
@@ -3336,7 +3337,7 @@
                  if(cn >= 0)
                  {
                      fpsent *d = getclient(cn);
-@@ -2082,8 +2144,12 @@
+@@ -2082,8 +2145,12 @@
                  break;
  
              case N_TIMEUP:
@@ -3350,7 +3351,7 @@
  
              case N_SERVMSG:
              {
-@@ -2206,6 +2272,7 @@
+@@ -2206,6 +2273,7 @@
                  {
                      if(s==player1)
                      {
@@ -3358,7 +3359,7 @@
                          if(editmode) toggleedit();
                          if(s->state==CS_DEAD) showscores(false);
                          disablezoom();
-@@ -2233,6 +2300,13 @@
+@@ -2233,6 +2301,13 @@
                  if(!w) return;
                  static string teamold; copystring(teamold, w->team); //NEW
                  filtertext(w->team, text, false, false, MAXTEAMLEN);
@@ -3372,7 +3373,7 @@
                  static const char * const fmt[2] = { "%s switched to team %s", "%s forced to team %s"};
                  if(reason >= 0 && size_t(reason) < sizeof(fmt)/sizeof(fmt[0]))
                      conoutf(fmt[reason], colorname(w), w->team);
-@@ -2378,6 +2452,7 @@
+@@ -2378,6 +2453,7 @@
              case N_SENDMAP:
              {
                  if(!m_edit) return;
@@ -3380,7 +3381,7 @@
                  //if(game::demoplayback) return; //NEW (fix for commented case N_DEMOPACKET)
                  string oldname;
                  copystring(oldname, getclientmap());
-@@ -2391,7 +2466,9 @@
+@@ -2391,7 +2467,9 @@
                  delete map;
                  if(load_world(mname, oldname[0] ? oldname : NULL))
                      entities::spawnitems(true);
@@ -5261,11 +5262,10 @@
      return homedir;
  }
  
-@@ -495,6 +498,44 @@
- }
+@@ -496,6 +499,44 @@
  //NEW END
  
-+
+ 
 +// Files in the override dir replace the same files in the home dir and the game folders.
 +const char *setoverridedir(const char *dir)
 +{
@@ -5303,13 +5303,16 @@
 +    if(fileexists(home, "r") && !samecontents(home, override))
 +        conoutf(CON_WARN, "using the speedbraten patch of %s; your own copy in %s is ignored", filename, homedir);
 +}
- 
++
  const char *addpackagedir(const char *dir)
  {
-@@ -524,11 +565,37 @@
+ //NEW
+@@ -522,13 +563,71 @@
+     pf.filter = filter ? newstring(filter) : NULL;
+     pf.filterlen = filter ? strlen(filter) : 0;
      return pf.dir;
- }
- 
++}
++
 +static bool inbasepackages(const char *filename)
 +{
 +    for(const char *p = "packages/base/"; *p; p++, filename++)
@@ -5319,10 +5322,42 @@
 +    return true;
 +}
 +
++// Files read in place of others, by name: a replay of a map since updated loads the map files it
++// was recorded with (kept elsewhere, by hash) under the names the map has.
++struct mapversionfile { string filename, file; };
++static vector<mapversionfile> mapversionfiles;
++
++static bool samefilename(const char *a, const char *b)
++{
++    for(;; a++, b++)
++    {
++        bool sa = *a == '/' || *a == '\\', sb = *b == '/' || *b == '\\';
++        if(sa != sb || (!sa && *a != *b)) return false;
++        if(!*a) return true;
++    }
+ }
+ 
++void setmapversionfile(const char *filename, const char *file)
++{
++    loopv(mapversionfiles) if(samefilename(mapversionfiles[i].filename, filename)) { copystring(mapversionfiles[i].file, file); return; }
++    mapversionfile &f = mapversionfiles.add();
++    copystring(f.filename, filename);
++    copystring(f.file, file);
++}
++
++void clearmapversionfiles() { mapversionfiles.setsize(0); }
++int mapversionfilecount() { return mapversionfiles.length(); }
++
  const char *findfile(const char *filename, const char *mode)
  {
      static string locals; //NEW s -> locals
      char *s = (char*)mod::allocatethreadstorage(0, sizeof(locals), true, locals); //NEW
++    if(mapversionfiles.length() && mode[0]!='w' && mode[0]!='a' && mode[0]!='d') loopv(mapversionfiles)
++    {
++        if(!samefilename(mapversionfiles[i].filename, filename)) continue;
++        copystring(s, mapversionfiles[i].file);
++        if(fileexists(s, mode)) return s;
++    }
      streamlocker sl; //NEW
 +    if(overridedir[0] && mode[0]!='w' && mode[0]!='a')
 +    {
@@ -5344,7 +5379,7 @@
      if(homedir[0])
      {
          nformatstring(s, sizeof(locals), "%s%s", homedir, filename); // formatstring -> nformatstring
-@@ -554,6 +621,11 @@
+@@ -554,6 +653,11 @@
          packagedir &pf = packagedirs[i];
          if(pf.filter && strncmp(filename, pf.filter, pf.filterlen)) continue;
          nformatstring(s, sizeof(locals), "%s%s", pf.dir, filename); // formatstring -> nformatstring
@@ -5356,30 +5391,29 @@
          if(fileexists(s, mode)) return s;
      }
      if(mode[0]=='e') return NULL;
-@@ -626,6 +698,11 @@
-     if(homedir[0])
-     {
+@@ -628,12 +732,22 @@
          formatstring(s, "%s%s", homedir, dirname);
-+        if(listdir(s, false, ext, files)) dirs++;
-+    }
+         if(listdir(s, false, ext, files)) dirs++;
+     }
 +    if(overridedir[0])
 +    {
 +        formatstring(s, "%s%s", overridedir, dirname);
-         if(listdir(s, false, ext, files)) dirs++;
-     }
++        if(listdir(s, false, ext, files)) dirs++;
++    }
      loopv(packagedirs)
-@@ -636,6 +713,11 @@
+     {
+         packagedir &pf = packagedirs[i];
+         if(pf.filter && strncmp(dirname, pf.filter, dirlen == pf.filterlen-1 ? dirlen : pf.filterlen))
+             continue;
          formatstring(s, "%s%s", pf.dir, dirname);
-         if(listdir(s, false, ext, files)) dirs++;
-     }
++        if(listdir(s, false, ext, files)) dirs++;
++    }
 +    if(hubmapsdir[0])
 +    {
 +        formatstring(s, "%s%s", hubmapsdir, dirname);
-+        if(listdir(s, false, ext, files)) dirs++;
-+    }
+         if(listdir(s, false, ext, files)) dirs++;
+     }
  #ifndef STANDALONE
-     dirs += listzipfiles(dirname, ext, files);
- #endif
 --- a/shared/tools.cpp
 +++ b/shared/tools.cpp
 @@ -78,6 +78,32 @@
@@ -5436,7 +5470,7 @@
  
  
  //NEW
-@@ -1491,6 +1494,7 @@
+@@ -1491,9 +1494,13 @@
  extern bool createdir(const char *path);
  extern size_t fixpackagedir(char *dir);
  extern const char *sethomedir(const char *dir);
@@ -5444,7 +5478,13 @@
  extern const char *gethomedir(); //NEW
  extern const char *addpackagedir(const char *dir);
  extern const char *findfile(const char *filename, const char *mode);
-@@ -1507,6 +1511,11 @@
++extern void setmapversionfile(const char *filename, const char *file);
++extern void clearmapversionfiles();
++extern int mapversionfilecount();
+ extern bool findzipfile(const char *filename);
+ extern stream *openrawfile(const char *filename, const char *mode);
+ extern stream *openzipfile(const char *filename, const char *mode);
+@@ -1507,6 +1514,11 @@
  extern int listzipfiles(const char *dir, const char *ext, vector<char *> &files);
  extern void seedMT(uint seed);
  extern uint randomMT();

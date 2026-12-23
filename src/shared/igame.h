@@ -29,6 +29,7 @@ namespace game
     extern bool resimstart(const char *file);
     extern void resimverify(const char *witnesskey);
     extern void resimlivemode();
+    extern void resimmapversions(const char *dir);
     extern void resimwait();
     extern bool resimdone();
     extern int resimreport();

@@ -97,6 +97,54 @@ func (h *Hub) mapRequest(p *player, r *reader) error {
 	return nil
 }
 
+// mapVersionRequest sends one stored version of a map file, named by its BLAKE3 in hex. It comes
+// as the ogz of a map named by that hex whatever the file is; an empty piece says there is no such
+// version. One request per player at a time, shared with mapRequest. Called with h.mu held.
+func (h *Hub) mapVersionRequest(p *player, r *reader) error {
+	hash := r.str(64)
+	if err := r.done(); err != nil {
+		return err
+	}
+	if p.mapBusy {
+		return nil
+	}
+	none := func() { h.send(p, MsgMapData, mapDataMsg(hash, MapOgz, 0, 0, nil)) }
+	if h.cfg.MapVersions == "" || !validVersionName(hash) {
+		none()
+		return nil
+	}
+	p.mapBusy = true
+	go func() {
+		data, ok := readMapFile(filepath.Join(h.cfg.MapVersions, hash))
+		if ok {
+			h.sendMapFile(p, hash, MapOgz, data)
+		} else {
+			h.mu.Lock()
+			if !p.closed {
+				none()
+			}
+			h.mu.Unlock()
+		}
+		h.mu.Lock()
+		p.mapBusy = false
+		h.mu.Unlock()
+	}()
+	return nil
+}
+
+// validVersionName: a BLAKE3 in lower-case hex
+func validVersionName(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 // mapDir is the packages/base folder a map is served from: the game data's before the race maps'.
 func (h *Hub) mapDir(name string) string {
 	for _, root := range []string{h.cfg.Maps, h.cfg.RaceMaps} {

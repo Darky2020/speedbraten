@@ -524,9 +524,41 @@ static bool inbasepackages(const char *filename)
     return true;
 }
 
+// Files read in place of others, by name: a replay of a map since updated loads the map files it
+// was recorded with (kept elsewhere, by hash) under the names the map has.
+struct mapversionfile { string filename, file; };
+static vector<mapversionfile> mapversionfiles;
+
+static bool samefilename(const char *a, const char *b)
+{
+    for(;; a++, b++)
+    {
+        bool sa = *a == '/' || *a == '\\', sb = *b == '/' || *b == '\\';
+        if(sa != sb || (!sa && *a != *b)) return false;
+        if(!*a) return true;
+    }
+}
+
+void setmapversionfile(const char *filename, const char *file)
+{
+    loopv(mapversionfiles) if(samefilename(mapversionfiles[i].filename, filename)) { copystring(mapversionfiles[i].file, file); return; }
+    mapversionfile &f = mapversionfiles.add();
+    copystring(f.filename, filename);
+    copystring(f.file, file);
+}
+
+void clearmapversionfiles() { mapversionfiles.setsize(0); }
+int mapversionfilecount() { return mapversionfiles.length(); }
+
 const char *findfile(const char *filename, const char *mode)
 {
     static string s;
+    if(mapversionfiles.length() && mode[0]!='w' && mode[0]!='a' && mode[0]!='d') loopv(mapversionfiles)
+    {
+        if(!samefilename(mapversionfiles[i].filename, filename)) continue;
+        copystring(s, mapversionfiles[i].file);
+        if(fileexists(s, mode)) return s;
+    }
     if(overridedir[0] && mode[0]!='w' && mode[0]!='a')
     {
         formatstring(s, "%s%s", overridedir, filename);

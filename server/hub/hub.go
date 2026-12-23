@@ -47,6 +47,9 @@ type Config struct {
 	Maps string
 	// RaceMaps: a package dir like Maps whose maps are the race maps, listed to players
 	RaceMaps string
+	// MapVersions: the witness's map versions (<data dir>/mapversions, files named by their
+	// BLAKE3), served so a replay of a map since updated plays on the version it was recorded on
+	MapVersions string
 	// Thumbs: where the race maps' pictures are kept as small JPEGs made from
 	// <RaceMaps>/packages/base/screenshots/<map>.webp; none without it
 	Thumbs string
@@ -645,6 +648,8 @@ func (h *Hub) handle(p *player, typ byte, msg []byte) error {
 		return h.sharedGet(p, &r)
 	case MsgGetMap:
 		return h.mapRequest(p, &r)
+	case MsgGetMapVersion:
+		return h.mapVersionRequest(p, &r)
 	case MsgLegacy:
 		return h.legacyRequest(p, &r)
 	case MsgBoardSummary:

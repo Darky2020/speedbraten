@@ -5,6 +5,8 @@
 #include "game.h"
 #include "sbcompat.h"
 #include "inputs.h"
+#include "replayio.h"
+#include "blake3.h"
 
 extern int identflags;
 extern int unescapestring(char *dst, const char *src, const char *end);
@@ -2044,8 +2046,108 @@ namespace game
         hubviewpending();
     }
 
+    // A replay of a map updated since plays on the files it was recorded with. Each recorded map
+    // file that differs from the installed one is read from mapversions/<BLAKE3 hex> in the home
+    // dir, which the hub fills on request from the witness's copies; the replay starts once the
+    // versions it needs are here or the hub has said it has none.
+    bool replayfetchesversions = true;
+    static inputrun versionrun;
+    static string versionfile = "";
+    static bool versionwaiting = false;
+    static vector<char *> versionsunavailable;
+
+    // the only files a replay may name for a version: a map in packages/base
+    bool mapversionpath(const char *p)
+    {
+        if(strncmp(p, "packages/base/", 14)) return false;
+        p += 14;
+        const char *dot = strrchr(p, '.');
+        if(!dot || dot == p || (strcmp(dot, ".ogz") && strcmp(dot, ".cfg"))) return false;
+        for(const char *c = p; c < dot; c++) if(!isalnum(uchar(*c)) && *c != '_' && *c != '-') return false;
+        return true;
+    }
+
+    static bool installedmatches(const mapdatafile &f)
+    {
+        size_t len = 0;
+        char *buf = loadfile(path(f.path, true), &len, false);
+        if(!buf) return false;
+        if(f.role == 1)
+        {
+            size_t n = 0;
+            loopi(int(len)) if(buf[i] != '\r' || size_t(i+1) >= len || buf[i+1] != '\n') buf[n++] = buf[i];
+            len = n;
+        }
+        uchar hash[32];
+        blake3_hasher h;
+        blake3_hasher_init(&h);
+        blake3_hasher_update(&h, buf, len);
+        blake3_hasher_finalize(&h, hash, sizeof(hash));
+        delete[] buf;
+        return len == f.size && !memcmp(hash, f.hash, sizeof(hash));
+    }
+
+    // false: a version is on its way from the hub
+    static bool usemapversions(const inputrun &run)
+    {
+        if(!replayfetchesversions) return true;
+        clearmapversionfiles();
+        vector<char *> wanted;
+        loopvk(run.attempts) loopv(run.attempts[k]->files)
+        {
+            const mapdatafile &f = run.attempts[k]->files[i];
+            if(f.role > 1 || !mapversionpath(f.path) || installedmatches(f)) continue;
+            string hex;
+            sbr2::tohex(f.hash, sizeof(f.hash), hex);
+            hex[2*sizeof(f.hash)] = '\0';
+            defformatstring(stored, "mapversions/%s", hex);
+            const char *file = findfile(path(stored, true), "r");
+            if(fileexists(file, "r")) { setmapversionfile(f.path, file); continue; }
+            bool unavailable = false;
+            loopvj(versionsunavailable) if(!strcmp(versionsunavailable[j], hex)) unavailable = true;
+            if(!unavailable) wanted.add(newstring(hex));
+        }
+        bool asked = wanted.length() && hubgetmapversion(wanted[0]);
+        wanted.deletearrays();
+        if(asked) { clearmapversionfiles(); return false; }
+        if(mapversionfilecount()) conoutf("playing on the version of the map the replay was recorded on");
+        return true;
+    }
+
+    void mapversionarrived(const char *hex, bool ok)
+    {
+        if(!ok)
+        {
+            versionsunavailable.add(newstring(hex));
+            if(versionwaiting) conoutf(CON_WARN, "the hub has no copy of the map version this replay was recorded on");
+        }
+        if(!versionwaiting) return;
+        inputrun run;
+        versionrun.copyto(run);
+        string file;
+        copystring(file, versionfile);
+        playinputrun(run, file[0] ? file : NULL);
+    }
+
+    // every map load: one that isn't a replay's own goes back to the installed map files
+    void replaymapload()
+    {
+        if(replaying || replaypending) return;
+        clearmapversionfiles();
+        versionwaiting = false;
+    }
+
     void playinputrun(const inputrun &src, const char *file)
     {
+        versionwaiting = false;
+        if(!usemapversions(src))
+        {
+            src.copyto(versionrun);
+            copystring(versionfile, file ? file : "");
+            versionwaiting = true;
+            conoutf("getting the version of the map this replay was recorded on..");
+            return;
+        }
         copystring(replayfilename, file ? file : "");
         src.copyto(replaydata);
         const inputattempt &first = *replaydata.attempts[0];

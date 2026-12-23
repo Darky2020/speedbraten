@@ -47,6 +47,9 @@ extern void queueinput(int type, int arg = 0, const char *cmd = NULL);
 extern bool deferinput(int type, int arg = 0, const char *cmd = NULL);
 extern bool dethashactive();
 extern void inputmapstart(const char *name, int mode);
+extern void replaymapload();
+extern bool hubgetmapversion(const char *hex);
+extern void mapversionarrived(const char *hex, bool ok);
 extern int inputtick();
 extern void inputrunfinished(int runtime);
 // a run finished (hub.cpp): the lobby hears of it

@@ -4,6 +4,7 @@
 
 #include "game.h"
 #include "inputs.h"
+#include "replayio.h"
 
 namespace game
 {
@@ -26,18 +27,40 @@ namespace game
     static int resimknown = 0;
     void resimlivemode() { resimlive = true; }
 
+    // -m<dir>: the witness's map versions, <dir>/<BLAKE3 hex>. Each map file a run recorded is
+    // read in that version when the dir has it.
+    static string resimversions = "";
+    void resimmapversions(const char *dir) { copystring(resimversions, dir); }
+
+    static void resimplacemaps(const inputrun &run)
+    {
+        if(!resimversions[0]) return;
+        loopvk(run.attempts) loopv(run.attempts[k]->files)
+        {
+            const mapdatafile &f = run.attempts[k]->files[i];
+            if(f.role > 1 || !mapversionpath(f.path)) continue;
+            string hex;
+            sbr2::tohex(f.hash, sizeof(f.hash), hex);
+            hex[2*sizeof(f.hash)] = '\0';
+            defformatstring(src, "%s/%s", resimversions, hex);
+            if(fileexists(src, "r")) setmapversionfile(f.path, src);
+        }
+    }
+
     static bool resimread(bool appendonly)
     {
         inputrun run;
         if(resimcomplete)
         {
             if(!readreplay(resimfile, &run, resiminfo) || run.empty()) return false;
+            resimplacemaps(run);
             if(resimkey[0]) resimrulesread = replayrules(resimfile, resimkey, resimfails, resimwarns, resimmissing, resimfailed);
         }
         else
         {
             replayinfo info;
             if(!readreplayprefix(resimfile, run, info, resimknown)) return false;
+            resimplacemaps(run);
         }
         if(resimstarted) inputreplayextend(run, resimcomplete, appendonly);
         else if(!run.empty())
@@ -108,6 +131,7 @@ namespace game
 
     bool resimstart(const char *file)
     {
+        replayfetchesversions = false;
         inputrun run;
         if(!file || !file[0]) { fprintf(stderr, "usage: sauer_resim [-q<home>] [-x<script>] [-L] <replay.sbr>\n"); return false; }
         copystring(resimfile, file);
@@ -120,6 +144,7 @@ namespace game
             return true;
         }
         if(!readreplay(file, &run, resiminfo) || run.empty()) { fprintf(stderr, "could not read replay %s\n", file); return false; }
+        resimplacemaps(run);
         if(resimkey[0]) resimrulesread = replayrules(file, resimkey, resimfails, resimwarns, resimmissing, resimfailed);
         playinputrun(run);
         resimstarted = true;

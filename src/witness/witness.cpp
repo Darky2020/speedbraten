@@ -25,6 +25,7 @@
 #include "witnessproto.h"
 #include "replayio.h"
 #include "sqlite3.h"
+#include "blake3.h"
 
 #include <sys/time.h>
 #include <sys/stat.h>
@@ -1020,6 +1021,106 @@ namespace witness
         return true;
     }
 
+    // Map versions: every race map file the witness has had, as <data dir>/mapversions/<BLAKE3 hex>
+    // (a cfg hashed over LF line ends, as replays record it). sauer_resim -m loads each run's maps
+    // in the version the run recorded, so a map updated in place keeps its earlier runs verifiable.
+    // The files are copies, not links: a map overwritten in place must not change a stored version.
+    static string mapversions = "";
+
+    static bool readwhole(const char *file, vector<uchar> &out)
+    {
+        FILE *f = fopen(file, "rb");
+        if(!f) return false;
+        uchar buf[65536];
+        size_t n;
+        while((n = fread(buf, 1, sizeof(buf), f)) > 0) out.put(buf, int(n));
+        bool ok = !ferror(f);
+        fclose(f);
+        return ok;
+    }
+
+    // 1: stored, 0: already stored, -1: failed
+    static int storemapversion(const char *file, bool text, string &hex)
+    {
+        vector<uchar> data;
+        if(!readwhole(file, data)) return -1;
+        int len = data.length();
+        if(text)
+        {
+            int n = 0;
+            loopi(len) if(data[i] != '\r' || i+1 >= len || data[i+1] != '\n') data[n++] = data[i];
+            len = n;
+        }
+        uchar hash[32];
+        blake3_hasher h;
+        blake3_hasher_init(&h);
+        blake3_hasher_update(&h, data.getbuf(), len);
+        blake3_hasher_finalize(&h, hash, sizeof(hash));
+        tohexstr(hash, 32, hex);
+        defformatstring(dest, "%s/%s", mapversions, hex);
+        struct stat st;
+        if(!stat(dest, &st)) return 0;
+        data.setsize(0);
+        if(!readwhole(file, data)) return -1;
+        defformatstring(tmp, "%s.tmp", dest);
+        FILE *f = fopen(tmp, "wb");
+        if(!f) return -1;
+        bool ok = fwrite(data.getbuf(), 1, data.length(), f) == size_t(data.length());
+        if(fclose(f)) ok = false;
+        if(!ok || rename(tmp, dest)) { unlink(tmp); return -1; }
+        return 1;
+    }
+
+    static bool mapfilename(const char *name, bool &text)
+    {
+        const char *dot = strrchr(name, '.');
+        if(!dot || dot == name) return false;
+        text = !strcmp(dot, ".cfg");
+        return text || !strcmp(dot, ".ogz");
+    }
+
+    // stores the race maps' files that are new or changed since the last scan
+    static void scanmapversions()
+    {
+        struct stamp { string name; long long size, mtime; };
+        static vector<stamp> seen;
+        if(!resimpackages[0] || !mapversions[0]) return;
+        defformatstring(dir, "%s/packages/base", resimpackages);
+        DIR *d = opendir(dir);
+        if(!d) return;
+        int files = 0, stored = 0, failed = 0;
+        while(dirent *e = readdir(d))
+        {
+            bool text;
+            if(!mapfilename(e->d_name, text)) continue;
+            defformatstring(file, "%s/%s", dir, e->d_name);
+            struct stat st;
+            if(stat(file, &st) || !S_ISREG(st.st_mode)) continue;
+            files++;
+            stamp *s = NULL;
+            loopv(seen) if(!strcmp(seen[i].name, e->d_name)) { s = &seen[i]; break; }
+            if(s && s->size == (long long)st.st_size && s->mtime == (long long)st.st_mtime) continue;
+            string hex;
+            int got = storemapversion(file, text, hex);
+            if(got < 0) { failed++; continue; }
+            if(got > 0) { stored++; conoutf("map versions: stored %s as %s", e->d_name, hex); }
+            if(!s) { s = &seen.add(); copystring(s->name, e->d_name); }
+            s->size = st.st_size;
+            s->mtime = st.st_mtime;
+        }
+        closedir(d);
+        if(stored || failed) conoutf("map versions: %d race map files, %d new versions stored%s", files, stored, failed ? ", some could not be stored" : "");
+    }
+
+    static void pollmapversions()
+    {
+        static long long last = 0;
+        long long now = (long long)(nowus() / 1000);
+        if(now - last < 60000) return;
+        last = now;
+        scanmapversions();
+    }
+
     static resimjob *startjob(const char *file, const char *out, bool live)
     {
         defformatstring(home, "%s/resimhome", datadir);
@@ -1032,6 +1133,7 @@ namespace witness
         defformatstring(oarg, "-o%s", resimoverrides);
         defformatstring(karg, "-k%s", resimpackages);
         defformatstring(varg, "-V%s", pubhex);
+        defformatstring(marg, "-m%s", mapversions);
         int fds[2] = { -1, -1 };
         if(pipe(fds) < 0) { conoutf("judge for %s not started: pipe: %s", file, strerror(errno)); return NULL; }
         pid_t pid = fork();
@@ -1048,13 +1150,14 @@ namespace witness
             if(fd >= 0) dup2(fd, 1);
             if(null >= 0) dup2(null, 2);
             if(chdir(resimdata) < 0) _exit(3);
-            const char *argv[9];
+            const char *argv[10];
             int n = 0;
             argv[n++] = resimexe;
             argv[n++] = qarg;
             if(resimoverrides[0]) argv[n++] = oarg;
             if(resimpackages[0]) argv[n++] = karg;
             argv[n++] = varg;
+            if(mapversions[0]) argv[n++] = marg;
             argv[n++] = "-L";
             argv[n++] = file;
             argv[n] = NULL;
@@ -1567,7 +1670,7 @@ namespace witness
                 if(c.out.length()) ENET_SOCKETSET_ADD(writeset, c.sock);
                 maxsock = max(maxsock, c.sock);
             }
-            if(resimexe[0]) { pollrejudge(); resimslice(); }
+            if(resimexe[0]) { pollrejudge(); pollmapversions(); resimslice(); }
             bool anyopen = false;
             loopv(clients) if(clients[i]->open) anyopen = true;
             if(enet_socketset_select(maxsock, &readset, &writeset, resimjobs.length() || resimqueue.length() ? 100 : anyopen ? WITNESSBEATMS : 1000) < 0) continue;
@@ -1636,6 +1739,7 @@ int main(int argc, char **argv)
     const char *seedfile = NULL, *keyfile = NULL;
     int port = WITNESSPORT;
     bool rejudge = false, backfill = false;
+    vector<const char *> imports;
     for(int i = 1; i < argc; i++) if(argv[i][0] == '-') switch(argv[i][1])
     {
         case 'd': copystring(datadir, &argv[i][2]); break;
@@ -1651,8 +1755,25 @@ int main(int argc, char **argv)
         case 'P': backfill = true; break;
         case 'F': printkeep = argv[i][2] ? atoi(&argv[i][2]) : -1; break;
         case 'l': if(!setlimit(&argv[i][2])) fatal("unknown limit: %s", &argv[i][2]); break;
+        case 'I': imports.add(&argv[i][2]); break;
     }
-    if(!datadir[0] || !seedfile) fatal("usage: sauer_witness -d<data dir> -s<signing seed file> [-c<channel key file>] [-p<port>] [-e<sauer_resim> -r<game data dir> [-o<overrides>] [-k<extra package dir, e.g. race maps>] [-j<live re-simulations>] [-R]] [-P] [-F<percent of the record to keep aim fingerprints within, 10; 0 none, -1 every finished run>] [-l<limit>=<value>]");
+    if(datadir[0] && imports.length())
+    {
+        mkdir(datadir, 0700);
+        formatstring(mapversions, "%s/mapversions", datadir);
+        mkdir(mapversions, 0700);
+        int failed = 0;
+        loopv(imports)
+        {
+            bool text;
+            string hex;
+            int got = mapfilename(imports[i], text) ? storemapversion(imports[i], text, hex) : -1;
+            if(got < 0) { failed++; conoutf("%s: not stored (not a readable .ogz or .cfg)", imports[i]); }
+            else conoutf("%s: %s %s", imports[i], got ? "stored as" : "already stored as", hex);
+        }
+        return failed ? 1 : 0;
+    }
+    if(!datadir[0] || !seedfile) fatal("usage: sauer_witness -d<data dir> -s<signing seed file> [-c<channel key file>] [-p<port>] [-e<sauer_resim> -r<game data dir> [-o<overrides>] [-k<extra package dir, e.g. race maps>] [-j<live re-simulations>] [-R]] [-P] [-F<percent of the record to keep aim fingerprints within, 10; 0 none, -1 every finished run>] [-l<limit>=<value>]\n       sauer_witness -d<data dir> -I<map file>...: stores map versions and exits");
     mkdir(datadir, 0700);
     defformatstring(runsdir, "%s/runs", datadir);
     mkdir(runsdir, 0700);
@@ -1669,6 +1790,12 @@ int main(int argc, char **argv)
         pruneprints();
         long long after = scalar("SELECT COUNT(*) FROM prints", "");
         if(after < before) conoutf("dropped %lld aim fingerprints of slower or invalid runs, kept %lld", before - after, after);
+    }
+    if(resimexe[0] && resimpackages[0])
+    {
+        formatstring(mapversions, "%s/mapversions", datadir);
+        mkdir(mapversions, 0700);
+        scanmapversions();
     }
     if(resimexe[0]) queueunjudged(rejudge);
     recheckseeds();

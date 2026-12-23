@@ -602,6 +602,7 @@ namespace game
     void changemapserv(const char *name, int mode)        // forced map change from the server
     {
         if(demorecord) enddemorecord();
+        replaymapload();
         runtimermapstart(mode, !multiplayer(false));
         if(!multiplayer(false)) { inputmapstart(name, mode); resetsimclock(1000); }
         if(multiplayer(false) && !m_mp(mode))
