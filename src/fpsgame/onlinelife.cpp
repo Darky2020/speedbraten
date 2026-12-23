@@ -271,6 +271,24 @@ namespace game
         return !lifeworldsent && lifemapfile(name);
     }
 
+    // The life's map start sets the game clock back. The server's players keep times read on the
+    // old clock, which would leave them in the future: animations with a start time ahead of the
+    // clock read frames before their first and blend past both poses, a garbled body that lasts
+    // until the clock catches up. Their times move back with the clock.
+    static void rebaseserverplayers(int delta)
+    {
+        loopv(players)
+        {
+            fpsent *d = players[i];
+            if(d == player1) continue;
+            if(d->lastaction) d->lastaction += delta;
+            if(d->lastpain) d->lastpain += delta;
+            d->lastrendered += delta;
+            loopj(MAXANIMPARTS) if(d->animinterp[j].lastswitch >= 0) d->animinterp[j].lastswitch += delta;
+            if(d->ragdoll) cleanragdoll(d);
+        }
+    }
+
     // Called in the server's world, on its map change instead of loading the map, or when it
     // spawns the player outside a life: the life's world loads the map the way an offline
     // game does.
@@ -298,10 +316,12 @@ namespace game
         suicidesechoing = 0;
         serverdeadsince = -1;
         lifesession = true;
+        int clockbefore = lastmillis;
         lifeenter();
         server::forcemap(name, mode);
         lifeconnect();
         lifeleave();
+        if(lastmillis != clockbefore) rebaseserverplayers(lastmillis - clockbefore);
         conoutf("local life on %s", name);
     }
 
