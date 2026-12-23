@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.1
+
+- The cursor of the new screens no longer shows a black square on installs whose cursor image has no transparency.
+
 ## v0.4.0
 
 - New screens replace the speedrun menus: hub, maps, map pages, replays, stats and settings, opened from the top-right bar.

@@ -1321,7 +1321,10 @@ namespace sbui
         hudshader->set();
         gle::colorf(1, 1, 1);
         glBindTexture(GL_TEXTURE_2D, arrow->id);
+        // some installs ship the cursor without alpha, on black: added on, black vanishes
+        if(!(arrow->type&Texture::ALPHA)) glBlendFunc(GL_ONE, GL_ONE);
         hudquad(mx(), my(), size, size);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
     static int overcorner = -1;
