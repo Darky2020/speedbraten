@@ -187,17 +187,17 @@ func TestSyncRetriesAFailedPush(t *testing.T) {
 func TestNamesInAnyScriptStayInFileNames(t *testing.T) {
 	a, remote, src := setup(t)
 	e := entries(4)
-	e[0].Name = "Øяčнıďéє|x"
+	e[0].Name = "*Ur|Ňєkø =DK= !s]"
 	src.boards = []*board.Board{{Key: board.Key{Map: "mpsp6a", Kind: "campaign", Mode: -3}, Entries: e}}
 	if _, err := a.Sync(src); err != nil {
 		t.Fatal(err)
 	}
-	want := "campaign/mpsp6a/SP/1_0-10-000_Øяčнıďéєx_run4.sbr"
+	want := "campaign/mpsp6a/SP/1_0-10-000__Ur_Ňєkø-=DK=-!s]_run4.sbr"
 	if got := strings.Join(files(t, remote), " "); !strings.Contains(got, want) {
 		t.Fatalf("pushed %s, want %s", got, want)
 	}
 	readme, _ := os.ReadFile(filepath.Join(a.Dir, "README.md"))
-	if !strings.Contains(string(readme), "(campaign/mpsp6a/SP/1_0-10-000_%C3%98%D1%8F") {
+	if !strings.Contains(string(readme), "(campaign/mpsp6a/SP/1_0-10-000__Ur_%C5%87") {
 		t.Errorf("README link not escaped:\n%s", readme)
 	}
 }

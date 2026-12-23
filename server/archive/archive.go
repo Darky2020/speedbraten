@@ -16,7 +16,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode"
 
 	"speedbraten/server/board"
 )
@@ -165,17 +164,21 @@ func (a *Archive) git(args ...string) (string, error) {
 	return out.String(), nil
 }
 
-// a path part from free text: letters and digits of any script, '-' and '_'
+// a path part from free text: every character a file name may hold on Windows too; the ones it may
+// not become '_', and spaces '-'
 func part(s string) string {
 	s = strings.Map(func(c rune) rune {
 		switch {
-		case unicode.IsLetter(c), unicode.IsDigit(c), c == '_', c == '-':
-			return c
-		case c == ' ' || c == '.' || c == ':':
+		case c < 32 || c == 127:
+			return -1
+		case c == ' ':
 			return '-'
+		case strings.ContainsRune(`/\:*?"<>|`, c):
+			return '_'
 		}
-		return -1
+		return c
 	}, s)
+	s = strings.Trim(s, ".")
 	if s == "" {
 		return "_"
 	}
@@ -187,7 +190,7 @@ func filePath(k board.Key, e board.Entry) string {
 	if k.Kind != "race" {
 		dir += "/" + part(board.ModeName(k.Mode))
 	}
-	return fmt.Sprintf("%s/%d_%s_%s_run%d.sbr", dir, e.Rank, part(board.Time(e.MS)), part(e.Name), e.Run)
+	return fmt.Sprintf("%s/%d_%s_%s_run%d.sbr", dir, e.Rank, strings.NewReplacer(":", "-", ".", "-").Replace(board.Time(e.MS)), part(e.Name), e.Run)
 }
 
 func copyFile(src, dst string) error {
