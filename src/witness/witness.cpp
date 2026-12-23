@@ -277,11 +277,11 @@ namespace witness
         if(printkeep < 0) return;
         const char *keep =
             "r.verdict = 'valid' AND IFNULL(r.runtimems, 0) > 0 AND r.runtimems * 100 <= "
-            "IFNULL((SELECT MIN(b.runtimems) FROM bests b WHERE b.map = r.map AND b.runkind = r.runkind AND b.mode = r.mode), 0) * (100 + ?1)";
+            "IFNULL((SELECT MIN(b.runtimems) FROM bests b WHERE b.map = r.map AND b.runkind = r.runkind AND (r.runkind = 'race' OR b.mode = r.mode)), 0) * (100 + ?1)";
         if(map)
         {
             char sql[1024];
-            nformatstring(sql, sizeof(sql), "DELETE FROM prints WHERE run IN (SELECT r.id FROM runs r WHERE r.map = ?2 AND r.runkind = ?3 AND r.mode = ?4 "
+            nformatstring(sql, sizeof(sql), "DELETE FROM prints WHERE run IN (SELECT r.id FROM runs r WHERE r.map = ?2 AND r.runkind = ?3 AND (?3 = 'race' OR r.mode = ?4) "
                 "AND r.verdict IN ('valid', 'rejected') AND NOT (%s))", keep);
             run(sql, "issi", (long long)printkeep, map, runkind, mode);
         }
@@ -313,7 +313,7 @@ namespace witness
     }
 
     // A valid run faster than the install's best on its map and kind is a PB, and faster than
-    // every install's best a record; each goes into events, which the hub reads.
+    // every install's best a record (races of every mode share one board); each goes into events, which the hub reads.
     // runtimems: 0 for a run that didn't finish
     static void notebest(long long row, long long runtimems)
     {
@@ -321,8 +321,8 @@ namespace witness
         if(runtimems <= 0 || !rowtext("SELECT IFNULL(r.map, ''), IFNULL(r.runkind, ''), IFNULL(r.mode, 0), r.installkey, IFNULL(s.installpub, '') FROM runs r JOIN sessions s ON s.id = r.session WHERE r.id = ?", row, 5, r)) return;
         if(!r[0][0] || !r[1][0] || scalar("SELECT COUNT(*) FROM events WHERE run = ?", "i", row)) return;
         long long mode = atoll(r[2]);
-        long long pb = scalar("SELECT IFNULL(MIN(runtimems), -1) FROM bests WHERE map = ? AND runkind = ? AND mode = ? AND installkey = ?", "ssis", r[0], r[1], mode, r[3]);
-        long long record = scalar("SELECT IFNULL(MIN(runtimems), -1) FROM bests WHERE map = ? AND runkind = ? AND mode = ?", "ssi", r[0], r[1], mode);
+        long long pb = scalar("SELECT IFNULL(MIN(runtimems), -1) FROM bests WHERE map = ? AND runkind = ? AND (runkind = 'race' OR mode = ?) AND installkey = ?", "ssis", r[0], r[1], mode, r[3]);
+        long long record = scalar("SELECT IFNULL(MIN(runtimems), -1) FROM bests WHERE map = ? AND runkind = ? AND (runkind = 'race' OR mode = ?)", "ssi", r[0], r[1], mode);
         if(pb >= 0 && runtimems >= pb) return;
         bool isrecord = record < 0 || runtimems < record;
         long long now = nowus()/1000;
