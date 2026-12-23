@@ -174,11 +174,11 @@ func TestSyncRetriesAFailedPush(t *testing.T) {
 	a, remote, src := setup(t)
 	src.boards = []*board.Board{{Key: board.Key{Map: "forge", Kind: "flagrun", Mode: 17}, Entries: entries(8)}}
 	good := run(t, a.Dir, "remote", "get-url", "origin")
-	run(t, a.Dir, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing.git"))
+	run(t, a.Dir, "remote", "set-url", "--push", "origin", filepath.Join(t.TempDir(), "missing.git"))
 	if _, err := a.Sync(src); err == nil {
 		t.Fatal("a push to a missing remote did not fail")
 	}
-	run(t, a.Dir, "remote", "set-url", "origin", strings.TrimSpace(good))
+	run(t, a.Dir, "remote", "set-url", "--push", "origin", strings.TrimSpace(good))
 	if msg, err := a.Sync(src); err != nil || msg != "" {
 		t.Fatalf("retry: %q, %v", msg, err)
 	}
@@ -230,5 +230,33 @@ func TestMessages(t *testing.T) {
 		if msg != st.want {
 			t.Errorf("step %d: %q, want %q", i, msg, st.want)
 		}
+	}
+}
+
+func TestSyncKeepsCommitsMadeByPeople(t *testing.T) {
+	a, remote, src := setup(t)
+	k := board.Key{Map: "forge", Kind: "flagrun", Mode: 17}
+	src.boards = []*board.Board{{Key: k, Entries: entries(1)}}
+	if _, err := a.Sync(src); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "other")
+	run(t, "", "clone", "-q", remote, other)
+	os.WriteFile(filepath.Join(other, "README.md"), []byte("written on GitHub\n"), 0644)
+	run(t, other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "readme")
+	run(t, other, "push", "-q", "origin", "HEAD")
+
+	src.boards = []*board.Board{{Key: k, Entries: entries(2, 1)}}
+	if _, err := a.Sync(src); err != nil {
+		t.Fatalf("sync after someone else pushed: %v", err)
+	}
+	if got := run(t, remote, "show", "main:README.md"); got != "written on GitHub\n" {
+		t.Errorf("README = %q", got)
+	}
+	if !strings.Contains(strings.Join(files(t, remote), " "), "run2") {
+		t.Error("the new run was not pushed")
+	}
+	if log := run(t, remote, "log", "--format=%s", "main"); !strings.HasPrefix(log, "forge — flagrun") || !strings.Contains(log, "\nreadme\n") {
+		t.Errorf("history:\n%s", log)
 	}
 }

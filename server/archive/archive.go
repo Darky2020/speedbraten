@@ -48,6 +48,11 @@ type file struct {
 // Sync brings the clone in line with the boards, commits and pushes. It returns the commit's
 // message, "" when nothing changed.
 func (a *Archive) Sync(src Source) (string, error) {
+	// people commit to the repository too; their commits come first and the hub's go on top
+	if _, err := a.git(append(ident, "pull", "-q", "--rebase", "--autostash")...); err != nil {
+		a.git("rebase", "--abort")
+		return "", fmt.Errorf("pull: %w", err)
+	}
 	boards, err := src.Boards()
 	if err != nil {
 		return "", err
@@ -137,7 +142,7 @@ func (a *Archive) Sync(src Source) (string, error) {
 	msg := ""
 	if strings.TrimSpace(status) != "" {
 		msg = message(want, have, added, removed)
-		if _, err := a.git("-c", "user.name=speedbraten hub", "-c", "user.email=hub@speedbraten.invalid", "commit", "-q", "-m", msg); err != nil {
+		if _, err := a.git(append(ident, "commit", "-q", "-m", msg)...); err != nil {
 			return "", err
 		}
 		a.pending = true
@@ -150,6 +155,8 @@ func (a *Archive) Sync(src Source) (string, error) {
 	}
 	return msg, nil
 }
+
+var ident = []string{"-c", "user.name=speedbraten hub", "-c", "user.email=hub@speedbraten.invalid"}
 
 func (a *Archive) git(args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
