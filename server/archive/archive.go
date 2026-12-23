@@ -1,0 +1,300 @@
+// Package archive keeps a git clone holding the best replays of the boards, and pushes it. The top
+// runs of each flagrun, race and campaign board whose replays are public are files under
+// <kind>/<map>/<mode>/ (race boards, which hold every mode: <kind>/<map>/); a run that drops out of
+// the top is deleted, and README.md lists them all.
+package archive
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"speedbraten/server/board"
+)
+
+// Source is what the archive reads the boards from; *board.Store is one.
+type Source interface {
+	Boards() ([]*board.Board, error)
+	File(run int64) (string, error)
+	ReplayLocks(runs []int64, viewer string) (map[int64]time.Time, error)
+}
+
+// the board kinds archived
+var kinds = map[string]bool{"flagrun": true, "race": true, "campaign": true}
+
+type Archive struct {
+	Dir     string // a clone whose origin the hub may push to
+	Top     int    // runs kept per board
+	pending bool   // a commit not pushed yet
+}
+
+type file struct {
+	path  string // relative to Dir, with forward slashes
+	src   string
+	key   board.Key
+	entry board.Entry
+}
+
+// Sync brings the clone in line with the boards, commits and pushes. It returns the commit's
+// message, "" when nothing changed.
+func (a *Archive) Sync(src Source) (string, error) {
+	boards, err := src.Boards()
+	if err != nil {
+		return "", err
+	}
+	var runs []int64
+	kept := boards[:0:0]
+	for _, b := range boards {
+		if kinds[b.Key.Kind] {
+			kept = append(kept, b)
+		}
+	}
+	boards = kept
+	for _, b := range boards {
+		for _, e := range b.Entries {
+			if e.Rank <= a.Top {
+				runs = append(runs, e.Run)
+			}
+		}
+	}
+	locks, err := src.ReplayLocks(runs, "")
+	if err != nil {
+		return "", err
+	}
+	want := map[string]file{}
+	for _, b := range boards {
+		for _, e := range b.Entries {
+			if e.Rank > a.Top {
+				continue
+			}
+			if _, locked := locks[e.Run]; locked {
+				continue
+			}
+			path, err := src.File(e.Run)
+			if err != nil {
+				continue
+			}
+			f := file{path: filePath(b.Key, e), src: path, key: b.Key, entry: e}
+			want[f.path] = f
+		}
+	}
+
+	have := map[string]bool{}
+	err = filepath.WalkDir(a.Dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() && strings.HasSuffix(p, ".sbr") {
+			rel, _ := filepath.Rel(a.Dir, p)
+			have[filepath.ToSlash(rel)] = true
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	var added []file
+	removed := 0
+	for p := range have {
+		if _, ok := want[p]; !ok {
+			if err := os.Remove(filepath.Join(a.Dir, filepath.FromSlash(p))); err != nil {
+				return "", err
+			}
+			removed++
+		}
+	}
+	for p, f := range want {
+		if have[p] {
+			continue
+		}
+		if err := copyFile(f.src, filepath.Join(a.Dir, filepath.FromSlash(p))); err != nil {
+			return "", err
+		}
+		added = append(added, f)
+	}
+	removeEmptyDirs(a.Dir)
+	if err := os.WriteFile(filepath.Join(a.Dir, "README.md"), readme(want, a.Top), 0644); err != nil {
+		return "", err
+	}
+
+	if _, err := a.git("add", "-A"); err != nil {
+		return "", err
+	}
+	status, err := a.git("status", "--porcelain")
+	if err != nil {
+		return "", err
+	}
+	msg := ""
+	if strings.TrimSpace(status) != "" {
+		msg = message(added, removed)
+		if _, err := a.git("-c", "user.name=speedbraten hub", "-c", "user.email=hub@speedbraten.invalid", "commit", "-q", "-m", msg); err != nil {
+			return "", err
+		}
+		a.pending = true
+	}
+	if a.pending {
+		if _, err := a.git("push", "-q", "origin", "HEAD"); err != nil {
+			return msg, fmt.Errorf("push: %w", err)
+		}
+		a.pending = false
+	}
+	return msg, nil
+}
+
+func (a *Archive) git(args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = a.Dir
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(errb.String()))
+	}
+	return out.String(), nil
+}
+
+// a path part from free text: letters, digits, '-' and '_'
+func part(s string) string {
+	s = strings.Map(func(c rune) rune {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '_', c == '-':
+			return c
+		case c == ' ' || c == '.' || c == ':':
+			return '-'
+		}
+		return -1
+	}, s)
+	if s == "" {
+		return "_"
+	}
+	return s
+}
+
+func filePath(k board.Key, e board.Entry) string {
+	dir := part(k.Kind) + "/" + part(k.Map)
+	if k.Kind != "race" {
+		dir += "/" + part(board.ModeName(k.Mode))
+	}
+	return fmt.Sprintf("%s/%d_%s_%s_run%d.sbr", dir, e.Rank, part(board.Time(e.MS)), part(e.Name), e.Run)
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+		return err
+	}
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// deletes the directories left empty, deepest first
+func removeEmptyDirs(root string) {
+	var dirs []string
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			if d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			if p != root {
+				dirs = append(dirs, p)
+			}
+		}
+		return nil
+	})
+	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
+	for _, d := range dirs {
+		os.Remove(d) // fails, as it should, while the directory has files
+	}
+}
+
+// a race board holds the runs of every mode race rules play the same in
+func label(k board.Key) string {
+	if k.Kind == "race" {
+		return k.MapLabel() + " — race (ffa and coop edit)"
+	}
+	return k.MapLabel() + " — " + k.KindLabel()
+}
+
+func message(added []file, removed int) string {
+	sort.Slice(added, func(i, j int) bool { return added[i].path < added[j].path })
+	var lines []string
+	for _, f := range added {
+		lines = append(lines, fmt.Sprintf("%s: #%d %s %s", label(f.key), f.entry.Rank, board.Time(f.entry.MS), f.entry.Name))
+	}
+	subject := "update the boards"
+	switch {
+	case len(added) == 1:
+		subject = lines[0]
+		lines = nil
+	case len(added) > 1:
+		subject = fmt.Sprintf("%d new replays", len(added))
+	case removed > 0:
+		subject = fmt.Sprintf("remove %d replays", removed)
+	}
+	if len(lines) == 0 {
+		return subject
+	}
+	return subject + "\n\n" + strings.Join(lines, "\n")
+}
+
+func cell(s string) string { return strings.NewReplacer("|", `\|`, "`", "'", "\n", " ").Replace(s) }
+
+func readme(want map[string]file, top int) []byte {
+	byBoard := map[board.Key][]file{}
+	var keys []board.Key
+	for _, f := range want {
+		if _, ok := byBoard[f.key]; !ok {
+			keys = append(keys, f.key)
+		}
+		byBoard[f.key] = append(byBoard[f.key], f)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := keys[i], keys[j]
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		if a.Map != b.Map {
+			return a.Map < b.Map
+		}
+		return a.Mode < b.Mode
+	})
+	var w bytes.Buffer
+	fmt.Fprintf(&w, "# speedbraten records\n\nThe best %d replays of every [speedbraten](https://github.com/Darky2020/speedbraten) board, ", top)
+	fmt.Fprintf(&w, "verified by its witness server and kept up to date by its hub. A replay appears once it is public.\n")
+	kind := ""
+	for _, k := range keys {
+		if k.Kind != kind {
+			kind = k.Kind
+			fmt.Fprintf(&w, "\n## %s\n", kind)
+		}
+		fs := byBoard[k]
+		sort.Slice(fs, func(i, j int) bool { return fs[i].entry.Rank < fs[j].entry.Rank })
+		fmt.Fprintf(&w, "\n### %s\n\n| # | time | player | date | replay |\n|---|---|---|---|---|\n", cell(label(k)))
+		for _, f := range fs {
+			fmt.Fprintf(&w, "| %d | %s | %s | %s | [%s](%s) |\n", f.entry.Rank, board.Time(f.entry.MS), cell(f.entry.Name),
+				f.entry.When.UTC().Format("2006-01-02"), cell(filepath.Base(f.path)), f.path)
+		}
+	}
+	return w.Bytes()
+}

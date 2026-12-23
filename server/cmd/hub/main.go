@@ -32,6 +32,7 @@ import (
 
 	"github.com/flynn/noise"
 
+	"speedbraten/server/archive"
 	"speedbraten/server/board"
 	"speedbraten/server/discord"
 	"speedbraten/server/hub"
@@ -132,6 +133,17 @@ func watchWitness(h *hub.Hub, advertised, ask string) {
 	}
 }
 
+func syncArchive(a *archive.Archive, boards *board.Store, every time.Duration) {
+	for {
+		if msg, err := a.Sync(boards); err != nil {
+			log.Printf("archive: %v", err)
+		} else if msg != "" {
+			log.Printf("archive: pushed %q", strings.SplitN(msg, "\n", 2)[0])
+		}
+		time.Sleep(every)
+	}
+}
+
 func main() {
 	dir := flag.String("d", ".", "data dir (hub.key, hub.db)")
 	listen := flag.String("listen", ":28791", "address to listen on")
@@ -148,6 +160,9 @@ func main() {
 	releases := flag.String("releases", "https://api.github.com/repos/Darky2020/speedbraten/releases/latest", "GitHub API URL of the newest client release, \"\" for none")
 	discordBot := flag.String("discordbot", "", "file holding the Discord bot's token")
 	discordChannels := flag.String("discord", "", "Discord channel ids (comma-separated, or @file: one per line) for joins, leaves, chat, records and the lobbies, and whose messages players see")
+	archiveDir := flag.String("archive", "", "a git clone the best replays of every board are kept in and pushed from (needs -witnessdb)")
+	archiveTop := flag.Int("archivetop", 3, "replays kept per board in -archive")
+	archiveEvery := flag.Duration("archiveevery", 5*time.Minute, "time between -archive syncs")
 	shared := flag.String("shared", "", "dir of the replays players share, \"-\" to turn sharing off; default <data dir>/shared")
 	flag.IntVar(&hub.MaxShare, "sharemax", hub.MaxShare, "largest replay players may share, bytes")
 	flag.IntVar(&hub.ShareKeep, "sharekeep", hub.ShareKeep, "shared replays the hub keeps")
@@ -253,6 +268,9 @@ func main() {
 			log.Fatalf("boards: %v", err)
 		}
 		h.SetBoards(boards)
+		if *archiveDir != "" {
+			go syncArchive(&archive.Archive{Dir: *archiveDir, Top: *archiveTop}, boards, *archiveEvery)
+		}
 		go func() {
 			for {
 				if n, err := res.Poll(); err != nil {

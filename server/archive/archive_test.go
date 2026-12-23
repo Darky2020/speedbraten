@@ -1,0 +1,185 @@
+package archive
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"speedbraten/server/board"
+)
+
+type fakeSource struct {
+	boards []*board.Board
+	files  map[int64]string
+	locks  map[int64]time.Time
+}
+
+func (s *fakeSource) Boards() ([]*board.Board, error) { return s.boards, nil }
+func (s *fakeSource) File(run int64) (string, error) {
+	if p, ok := s.files[run]; ok {
+		return p, nil
+	}
+	return "", os.ErrNotExist
+}
+func (s *fakeSource) ReplayLocks(runs []int64, viewer string) (map[int64]time.Time, error) {
+	out := map[int64]time.Time{}
+	for _, r := range runs {
+		if t, ok := s.locks[r]; ok {
+			out[r] = t
+		}
+	}
+	return out, nil
+}
+
+func run(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+	return string(out)
+}
+
+// a clone of an empty bare repo with one commit, and the source's replay files
+func setup(t *testing.T) (*Archive, string, *fakeSource) {
+	t.Helper()
+	root := t.TempDir()
+	remote := filepath.Join(root, "remote.git")
+	clone := filepath.Join(root, "clone")
+	run(t, root, "init", "-q", "--bare", "-b", "main", remote)
+	run(t, root, "clone", "-q", remote, clone)
+	run(t, clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "start")
+	run(t, clone, "push", "-q", "origin", "HEAD")
+	src := &fakeSource{files: map[int64]string{}, locks: map[int64]time.Time{}}
+	for id := int64(1); id <= 9; id++ {
+		p := filepath.Join(root, "replay"+string(rune('0'+id))+".sbr")
+		os.WriteFile(p, []byte("replay "+string(rune('0'+id))), 0644)
+		src.files[id] = p
+	}
+	return &Archive{Dir: clone, Top: 3}, remote, src
+}
+
+func entries(runs ...int64) []board.Entry {
+	var out []board.Entry
+	for i, r := range runs {
+		out = append(out, board.Entry{Rank: i + 1, Run: r, Name: "p" + string(rune('0'+r)), MS: 10000 + int64(i)*1000, When: time.Unix(1766000000, 0)})
+	}
+	return out
+}
+
+func files(t *testing.T, remote string) []string {
+	t.Helper()
+	out := strings.Fields(run(t, remote, "ls-tree", "-r", "--name-only", "main"))
+	sort.Strings(out)
+	return out
+}
+
+func commits(t *testing.T, remote string) int {
+	return len(strings.Fields(run(t, remote, "rev-list", "main")))
+}
+
+func TestSyncKeepsTopRunsPushedAndInStep(t *testing.T) {
+	a, remote, src := setup(t)
+	flag := board.Key{Map: "forge", Kind: "flagrun", Mode: 17}
+	race := board.Key{Map: "DOKO-RACE-2", Kind: "race"}
+	sp := board.Key{Map: "mpsp6a", Kind: "campaign", Mode: -3}
+	src.boards = []*board.Board{{Key: flag, Entries: entries(1, 2, 3, 4)}, {Key: race, Entries: entries(5)}, {Key: sp, Entries: entries(9)}, {Key: board.Key{Map: "mpsp6a", Kind: "dmsp", Mode: -2}, Entries: entries(8)}}
+
+	msg, err := a.Sync(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"README.md",
+		"campaign/mpsp6a/SP/1_0-10-000_p9_run9.sbr",
+		"flagrun/forge/effic-ctf/1_0-10-000_p1_run1.sbr",
+		"flagrun/forge/effic-ctf/2_0-11-000_p2_run2.sbr",
+		"flagrun/forge/effic-ctf/3_0-12-000_p3_run3.sbr",
+		"race/DOKO-RACE-2/1_0-10-000_p5_run5.sbr",
+	}
+	if got := files(t, remote); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("first sync pushed %v, want %v", got, want)
+	}
+	if !strings.HasPrefix(msg, "5 new replays") {
+		t.Errorf("message %q", msg)
+	}
+	data, _ := os.ReadFile(filepath.Join(a.Dir, "flagrun/forge/effic-ctf/1_0-10-000_p1_run1.sbr"))
+	if string(data) != "replay 1" {
+		t.Errorf("copied %q", data)
+	}
+
+	// nothing changed: no commit
+	before := commits(t, remote)
+	if msg, err := a.Sync(src); err != nil || msg != "" {
+		t.Fatalf("unchanged sync: %q, %v", msg, err)
+	}
+	if commits(t, remote) != before {
+		t.Fatal("an unchanged sync committed")
+	}
+
+	// a new #1 pushes the others down and the old #3 out
+	src.boards[0].Entries = entries(6, 1, 2, 3)
+	if _, err := a.Sync(src); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(files(t, remote), " ")
+	for _, p := range []string{"1_0-10-000_p6_run6", "2_0-11-000_p1_run1", "3_0-12-000_p2_run2"} {
+		if !strings.Contains(got, p) {
+			t.Errorf("after the new record: %s missing from %s", p, got)
+		}
+	}
+	if strings.Contains(got, "run3.sbr") {
+		t.Errorf("the run pushed out of the top 3 is still there: %s", got)
+	}
+	readme, _ := os.ReadFile(filepath.Join(a.Dir, "README.md"))
+	for _, h := range []string{"### DOKO-RACE-2 — race (ffa and coop edit)", "### An Army Of One — campaign"} {
+		if !strings.Contains(string(readme), h) {
+			t.Errorf("README has no %q", h)
+		}
+	}
+	if !strings.Contains(string(readme), "### forge — flagrun, effic ctf") || !strings.Contains(string(readme), "| 1 | 0:10.000 | p6 |") {
+		t.Errorf("README:\n%s", readme)
+	}
+}
+
+func TestSyncWaitsForLockedReplays(t *testing.T) {
+	a, remote, src := setup(t)
+	k := board.Key{Map: "forge", Kind: "flagrun", Mode: 17}
+	src.boards = []*board.Board{{Key: k, Entries: entries(7)}}
+	src.locks[7] = time.Now().Add(time.Hour)
+	if msg, err := a.Sync(src); err != nil {
+		t.Fatal(err)
+	} else if strings.Contains(strings.Join(files(t, remote), " "), "run7") {
+		t.Fatalf("a locked replay was pushed (%q)", msg)
+	}
+	delete(src.locks, 7)
+	if _, err := a.Sync(src); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(files(t, remote), " "), "run7") {
+		t.Fatal("the replay is not pushed once public")
+	}
+}
+
+func TestSyncRetriesAFailedPush(t *testing.T) {
+	a, remote, src := setup(t)
+	src.boards = []*board.Board{{Key: board.Key{Map: "forge", Kind: "flagrun", Mode: 17}, Entries: entries(8)}}
+	good := run(t, a.Dir, "remote", "get-url", "origin")
+	run(t, a.Dir, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing.git"))
+	if _, err := a.Sync(src); err == nil {
+		t.Fatal("a push to a missing remote did not fail")
+	}
+	run(t, a.Dir, "remote", "set-url", "origin", strings.TrimSpace(good))
+	if msg, err := a.Sync(src); err != nil || msg != "" {
+		t.Fatalf("retry: %q, %v", msg, err)
+	}
+	if !strings.Contains(strings.Join(files(t, remote), " "), "run8") {
+		t.Fatal("the commit left behind by the failed push was not pushed later")
+	}
+}
