@@ -2732,11 +2732,11 @@ namespace game
     ICOMMAND(hubspectatewaiting, "", (), intret(spectatewaiting() ? 1 : 0));
 
     // join the lobby the player is in and load its map
-    ICOMMAND(hubplayalong, "i", (int *id),
+    static void playalong(uint id)
     {
         if(!hubready()) { conoutf(CON_ERROR, "not connected to the hub"); return; }
         if(remote) { conoutf(CON_ERROR, "leave the game server first"); return; }
-        hubplayer *p = findplayer(uint(*id));
+        hubplayer *p = findplayer(id);
         if(!p || !p->lobby) { conoutf(CON_ERROR, "that player isn't playing a map"); return; }
         playalonglobby = p->lobby;
         playalongat = totalmillis;
@@ -2746,6 +2746,40 @@ namespace game
         sbr2::byteswriter w(b);
         w.var(p->lobby);
         hubsend(HM_LOBBYJOIN, b.getbuf(), b.length());
+    }
+    ICOMMAND(hubplayalong, "i", (int *id), playalong(uint(*id)));
+
+    // a local game in a hub lobby, played or watched
+    ICOMMAND(hublobbygame, "", (), intret(!remote && hubready() && (spectating() || mylobby()) ? 1 : 0));
+
+    // whom the main menu's spectator button watches: the lobby's host, or for the host the next
+    // member by hub id
+    static const hubplayer *lobbyspectarget()
+    {
+        if(remote || !hubready()) return NULL;
+        hublobby *l = memberlobby();
+        if(!l) return NULL;
+        if(l->host != hubmyid && hasmember(*l, l->host))
+        {
+            const hubplayer *host = findplayer(l->host);
+            if(host) return host;
+        }
+        const hubplayer *next = NULL, *wrap = NULL;
+        loopv(l->members)
+        {
+            const hubplayer *p = findplayer(l->members[i]);
+            if(!p || p->id == hubmyid) continue;
+            if(p->id > hubmyid && (!next || p->id < next->id)) next = p;
+            if(!wrap || p->id < wrap->id) wrap = p;
+        }
+        return next ? next : wrap;
+    }
+    ICOMMAND(hubcanspectatelobby, "", (), intret(!remote && hubready() && (spectating() || lobbyspectarget()) ? 1 : 0));
+    ICOMMAND(hubtogglelobbyspectator, "", (),
+    {
+        if(spectating()) { playalong(spectatingid()); return; }
+        const hubplayer *p = lobbyspectarget();
+        if(p) spectateplayer(*p);
     });
     ICOMMAND(hubleave, "", (),
     {

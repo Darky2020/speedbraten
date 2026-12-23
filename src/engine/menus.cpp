@@ -615,6 +615,7 @@ void notifywelcome()
 ICOMMAND(clearmapguis, "", (), clearguis());
 
 bool mapguiontop() { return guistack.length() && guistack.last()->mapgui; }
+bool mainmenuontop() { return guistack.length() && guistack.last()->name && !strcmp(guistack.last()->name, "main"); }
 
 // Open map GUIs (bottom to top) and the cursor, for recording what the player saw.
 bool getmapguistate(vector<char> &names, float &cx, float &cy)
