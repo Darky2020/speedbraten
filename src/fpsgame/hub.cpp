@@ -74,7 +74,7 @@ namespace game
     static int boardaskedmode = 0;
     // when the board was last asked for, and when to ask again after a result was announced;
     // both waits are longer than the 30 s a hub may keep its boards before rebuilding them
-    static int boardaskedat = 0, boardreaskat = 0;
+    static int boardaskedat = 0, boardreaskat = 0, viewreaskat = 0;
     enum { BOARDREFRESH = 45000, BOARDAFTERRESULT = 35000 };
 
     static vector<hubplayer> hubplayers;
@@ -1296,6 +1296,23 @@ namespace game
 
     static bool isboard(const hubboard &b, const char *map, int mode, const char *kind) { return b.have && !strcmp(b.map, map) && b.mode == mode && !strcmp(b.kind, kind); }
 
+    // the board the menus show (hubboard), asked for again after a result on it like the run's
+    static void askview()
+    {
+        if(!viewmap[0] || !hubready()) return;
+        vector<uchar> p;
+        sbr2::byteswriter w(p);
+        puttext(w, viewmap);
+        w.svar(viewmode);
+        w.str(viewkind);
+        hubsend(HM_BOARD, p.getbuf(), p.length());
+    }
+
+    static void viewupdate()
+    {
+        if(viewreaskat && totalmillis - viewreaskat >= 0) { viewreaskat = 0; askview(); }
+    }
+
     // row i of the witnessed board of the run being played: false past its end or while not known
     bool hubboardrow(int i, int &rank, int &ms, const char *&name)
     {
@@ -1609,10 +1626,16 @@ namespace game
                         if(!donotdisturb) playsound(S_ITEMSPAWN);
                     }
                     else if(record && !donotdisturb) playsound(S_FLAGSCORE);
-                    if(isboard(curboard, map, mode, kind))
+                    int bmode = boardmode(kind, mode);
+                    if(isboard(curboard, map, bmode, kind))
                     {
-                        askboard(map, mode, kind);
+                        askboard(map, bmode, kind);
                         boardreaskat = totalmillis + BOARDAFTERRESULT;
+                    }
+                    if(!strcmp(viewmap, map) && viewmode == bmode && !strcmp(viewkind, kind))
+                    {
+                        askview();
+                        viewreaskat = totalmillis + BOARDAFTERRESULT;
                     }
                     break;
                 }
@@ -1929,6 +1952,7 @@ namespace game
             sendruntime();
             shareupdate();
             boardupdate();
+            viewupdate();
             spectatefollowup();
             spectateupdate();
         }
@@ -2361,13 +2385,7 @@ namespace game
         else return;
         if(isboard(curboard, viewmap, viewmode, viewkind)) viewboard = curboard;
         else if(!isboard(viewboard, viewmap, viewmode, viewkind)) viewboard = hubboard();
-        if(!hubready()) return;
-        vector<uchar> p;
-        sbr2::byteswriter w(p);
-        puttext(w, viewmap);
-        w.svar(viewmode);
-        w.str(viewkind);
-        hubsend(HM_BOARD, p.getbuf(), p.length());
+        askview();
     });
     // the kinds of board a map has: "campaign", "flagrun" or "race", or "flagrun race" before the
     // hub has sent its flagrun maps
