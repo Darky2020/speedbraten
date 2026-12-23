@@ -2436,8 +2436,15 @@ void gl_drawhud()
         game::runhud(w, h);
     }
 
-    if(!sbuiscreen) drawcrosshair(w, h);
+    // the menu cursor goes over speedbraten's buttons, the crosshair under its panels
+    bool menucursor = g3d_windowhit(true, false);
+    if(!sbuiscreen && !menucursor) drawcrosshair(w, h);
     sbuirender(w, h);
+    if(!sbuiscreen && menucursor)
+    {
+        glEnable(GL_BLEND);
+        drawcrosshair(w, h);
+    }
 
     glDisable(GL_BLEND);
 }

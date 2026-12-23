@@ -1362,13 +1362,14 @@
  }
  
  menu *guiserversmenu = NULL;
-@@ -575,6 +594,50 @@
+@@ -575,6 +594,51 @@
      }
  }
   
 +ICOMMAND(clearmapguis, "", (), clearguis());
 +
 +bool mapguiontop() { return guistack.length() && guistack.last()->mapgui; }
++bool mainmenuontop() { return guistack.length() && guistack.last()->name && !strcmp(guistack.last()->name, "main"); }
 +
 +// Open map GUIs (bottom to top) and the cursor, for recording what the player saw.
 +bool getmapguistate(vector<char> &names, float &cx, float &cy)
@@ -1413,7 +1414,7 @@
  COMMAND(newgui, "ssss");
  COMMAND(guibutton, "sss");
  COMMAND(guitext, "ss");
-@@ -745,10 +808,39 @@
+@@ -745,10 +809,39 @@
      if(needsapply.empty()) removegui(&applymenu);
  }
  
@@ -2295,7 +2296,7 @@
  
      glEnable(GL_BLEND);
  
-@@ -2366,11 +2387,18 @@
+@@ -2366,11 +2387,25 @@
      flushhudmatrix();
      abovehud -= rendercommand(FONTH/2, abovehud - FONTH/2, conw-FONTH);
      extern int fullconsole;
@@ -2310,8 +2311,15 @@
 +        game::runhud(w, h);
 +    }
  
-+    if(!sbuiscreen) drawcrosshair(w, h);
++    // the menu cursor goes over speedbraten's buttons, the crosshair under its panels
++    bool menucursor = g3d_windowhit(true, false);
++    if(!sbuiscreen && !menucursor) drawcrosshair(w, h);
 +    sbuirender(w, h);
++    if(!sbuiscreen && menucursor)
++    {
++        glEnable(GL_BLEND);
++        drawcrosshair(w, h);
++    }
 +
      glDisable(GL_BLEND);
  }

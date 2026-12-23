@@ -3,6 +3,7 @@ extern void schedulemenuaction(const char *action, bool scripted);
 extern bool getmapguistate(vector<char> &names, float &cx, float &cy);
 extern void setmapguistate(const char *names, float cx, float cy);
 extern bool mapguiontop();
+extern bool mainmenuontop();
 
 // where the command running now came from, for tagging recorded input
 // INPUTSRC_RECORDER: found by the recorder (controls, GUI state, a setting the player changed);

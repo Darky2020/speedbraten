@@ -1332,7 +1332,12 @@ namespace sbui
     static void drawcorners()
     {
         vector<cornerbutton> &corners = cornerlist();
-        if(corners.empty() || !menushown()) { overcorner = -1; return; }
+        if(corners.empty() || !mainmenuontop())
+        {
+            overcorner = -1;
+            loopv(corners) corners[i].drawn = box(0, 0, 0, 0);
+            return;
+        }
         int hit = -1;
         float gx, gy;
         g3d_cursorpos(gx, gy);
@@ -1452,7 +1457,7 @@ namespace sbui
         }
         if(!takesinput())
         {
-            if(code != -1 || !isdown || !menushown()) return false;
+            if(code != -1 || !isdown || !mainmenuontop()) return false;
             float gx, gy;
             g3d_cursorpos(gx, gy);
             loopv(corners) if(corners[i].drawn.contains(gx*scrw, gy*scrh)) { uisound("speedbraten/ui_click", 153); execute(corners[i].action); return true; }
