@@ -73,6 +73,9 @@ extern void renderflagboards();
 extern bool runtimerfinishedbeforemap();
 extern int campaignmap(const char *map, int *length);
 extern const char *runlabel(const char *map);
+// the mode a run's board and stats are kept under: race rules play the same in ffa and coop edit,
+// so a race map has one board, kept as mode 0
+inline int boardmode(const char *kind, int mode) { return kind && !strcmp(kind, "race") ? 0 : mode; }
 extern const char *campaignfirst(const char *map);
 extern const char *sprestartmap(int &mode);
 extern const char *hubboardhud();

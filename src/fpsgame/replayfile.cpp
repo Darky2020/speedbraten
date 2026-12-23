@@ -2951,7 +2951,7 @@ namespace game
                     loopvk(all)
                     {
                         cleanupfile &o = all[k];
-                        if(o.info.finished && o.info.mode == c.info.mode && !strcmp(replaykind(o.info), replaykind(c.info)) &&
+                        if(o.info.finished && !strcmp(replaykind(o.info), replaykind(c.info)) && boardmode(replaykind(o.info), o.info.mode) == boardmode(replaykind(c.info), c.info.mode) &&
                            (o.info.splices > 0) == (c.info.splices > 0) && !strcmp(o.info.map, c.info.map)) group.add(&o);
                     }
                     group.sort(fastercleanup);

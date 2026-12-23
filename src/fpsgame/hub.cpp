@@ -934,8 +934,10 @@ namespace game
     // A lobby names the map its host's run started on: a campaign run that goes on to its next
     // map stays the same lobby, and a member anywhere in that run is on it.
     static const char *runmap() { const inputattempt *a = inputrunfirst(); return a && a->map[0] ? a->map : clientmap; }
-    static int runmode() { const inputattempt *a = inputrunfirst(); return a && a->map[0] ? a->mode : gamemode; }
-    static bool onlobbymap(const hublobby &l) { return !strcmp(l.map, runmap()) && l.mode == runmode(); }
+    // the mode the run is played in, which lobbies keep, and the one its board is kept under
+    static int runplaymode() { const inputattempt *a = inputrunfirst(); return a && a->map[0] ? a->mode : gamemode; }
+    static int runmode() { return boardmode(runkind(), runplaymode()); }
+    static bool onlobbymap(const hublobby &l) { return !strcmp(l.map, runmap()) && l.mode == runplaymode(); }
 
     // loads a lobby's map with the rules its host plays it under, unless it is already loaded
     static void loadlobbymap(const hublobby &l, bool force = false)
@@ -1093,8 +1095,8 @@ namespace game
         }
         bool same = l && onlobbymap(*l) && (l->host != hubmyid || !strcmp(l->kind, kind));
         if(same) return;
-        if(l && l->host == hubmyid) mapmessage(HM_LOBBYMAP, runmap(), runmode());
-        else mapmessage(HM_LOBBYCREATE, runmap(), runmode());
+        if(l && l->host == hubmyid) mapmessage(HM_LOBBYMAP, runmap(), runplaymode());
+        else mapmessage(HM_LOBBYCREATE, runmap(), runplaymode());
     }
 
     static void lobbychanged(const hublobby &before, const hublobby &now, bool wasmine)
@@ -2123,7 +2125,7 @@ namespace game
         vector<uchar> p;
         sbr2::byteswriter w(p);
         puttext(w, runmap());
-        w.svar(runmode());
+        w.svar(runplaymode());
         w.str(runkind());
         w.var(max(runtime, 0));
         hubsend(HM_FINISH, p.getbuf(), p.length());
@@ -2419,7 +2421,7 @@ namespace game
     {
         if(!hubready()) { conoutf(CON_ERROR, "not connected to the hub"); return; }
         if(spectating()) { conoutf(CON_ERROR, "stop spectating first"); return; }
-        mapmessage(HM_LOBBYCREATE, runmap(), clientmap[0] ? runmode() : 0);
+        mapmessage(HM_LOBBYCREATE, runmap(), clientmap[0] ? runplaymode() : 0);
     });
     ICOMMAND(hubjoin, "i", (int *id),
     {
@@ -2595,7 +2597,7 @@ namespace game
     ICOMMAND(hubsetlobbymap, "", (),
     {
         if(!hubready() || !clientmap[0]) return;
-        mapmessage(HM_LOBBYMAP, runmap(), runmode());
+        mapmessage(HM_LOBBYMAP, runmap(), runplaymode());
     });
     ICOMMAND(hubgo, "", (),
     {

@@ -139,6 +139,11 @@ namespace game
         else sqlite3_bind_null(st, i);
     }
 
+    // A category's runs are stored with the mode they were played in; a race's ffa and coop edit runs
+    // are one category, so reads match rows on this instead of the mode column. t: a table alias
+    // with its dot, or "".
+    #define BOARDMODEOF(t) "(CASE WHEN " t "kind = 'race' THEN 0 ELSE " t "mode END)"
+
     static const char *runkindname(const replayinfo &info)
     {
         return info.race ? "race" : info.flagrun ? "flagrun" : "sp";
@@ -286,12 +291,12 @@ namespace game
     // side 0: the fastest of all. side is set to the found run's flag, 0 when not known.
     bool statspbreplay(const char *map, const char *kind, int mode, bool segmented, int &side, char *file)
     {
-        sqlite3_stmt *st = prepare("SELECT replay, side FROM attempts WHERE map = ? AND kind = ? AND mode = ? AND finished AND NOT assisted AND (splices > 0) = ? "
+        sqlite3_stmt *st = prepare("SELECT replay, side FROM attempts WHERE map = ? AND kind = ? AND " BOARDMODEOF("") " = ? AND finished AND NOT assisted AND (splices > 0) = ? "
                                    "AND replay IS NOT NULL AND (?5 = 0 OR side = ?5 OR side IS NULL) ORDER BY ?5 > 0 AND side IS NULL, runtime, id LIMIT 1");
         if(!st) return false;
         bindtext(st, 1, map);
         bindtext(st, 2, kind);
-        sqlite3_bind_int(st, 3, mode);
+        sqlite3_bind_int(st, 3, boardmode(kind, mode));
         sqlite3_bind_int(st, 4, segmented ? 1 : 0);
         sqlite3_bind_int(st, 5, side);
         bool found = sqlite3_step(st) == SQLITE_ROW;
@@ -310,7 +315,7 @@ namespace game
     {
         sqlite3_stmt *st = prepare(
             "SELECT a.replay FROM attempts a WHERE a.replay IS NOT NULL AND a.id = ("
-            "  SELECT b.id FROM attempts b WHERE b.map = a.map AND b.kind = a.kind AND b.mode = a.mode"
+            "  SELECT b.id FROM attempts b WHERE b.map = a.map AND b.kind = a.kind AND " BOARDMODEOF("b.") " = " BOARDMODEOF("a.")
             "  AND (b.splices > 0) = (a.splices > 0) AND b.side IS a.side AND b.finished AND NOT b.assisted ORDER BY b.runtime, b.id LIMIT 1)");
         if(!st) return;
         while(sqlite3_step(st) == SQLITE_ROW) files.add(newstring((const char *)sqlite3_column_text(st, 0)));
@@ -334,22 +339,22 @@ namespace game
         pb.setsize(0);
         best.setsize(0);
         pbms = -1;
-        sqlite3_stmt *pt = prepare("SELECT MIN(runtime) FROM attempts WHERE map = ? AND kind = ? AND mode = ? AND finished AND NOT assisted AND (splices > 0) = ?");
+        sqlite3_stmt *pt = prepare("SELECT MIN(runtime) FROM attempts WHERE map = ? AND kind = ? AND " BOARDMODEOF("") " = ? AND finished AND NOT assisted AND (splices > 0) = ?");
         if(!pt) return false;
         bindtext(pt, 1, map);
         bindtext(pt, 2, kind);
-        sqlite3_bind_int(pt, 3, mode);
+        sqlite3_bind_int(pt, 3, boardmode(kind, mode));
         sqlite3_bind_int(pt, 4, segmented ? 1 : 0);
         if(sqlite3_step(pt) == SQLITE_ROW && sqlite3_column_type(pt, 0) != SQLITE_NULL) pbms = sqlite3_column_int(pt, 0);
         sqlite3_finalize(pt);
         sqlite3_stmt *st = prepare("SELECT s.name, s.tick FROM splits s WHERE s.splitset = ?1 AND s.attempt = (SELECT a.id FROM attempts a WHERE a.map = ?2 AND a.kind = ?3 "
-                                   "AND a.mode = ?4 AND a.finished AND NOT a.assisted AND (a.splices > 0) = ?5 "
+                                   "AND " BOARDMODEOF("a.") " = ?4 AND a.finished AND NOT a.assisted AND (a.splices > 0) = ?5 "
                                    "AND EXISTS(SELECT 1 FROM splits x WHERE x.attempt = a.id AND x.splitset = ?1) ORDER BY a.runtime, a.id LIMIT 1) ORDER BY s.idx");
         if(!st) return false;
         bindtext(st, 1, set);
         bindtext(st, 2, map);
         bindtext(st, 3, kind);
-        sqlite3_bind_int(st, 4, mode);
+        sqlite3_bind_int(st, 4, boardmode(kind, mode));
         sqlite3_bind_int(st, 5, segmented ? 1 : 0);
         while(sqlite3_step(st) == SQLITE_ROW)
         {
@@ -359,11 +364,11 @@ namespace game
         }
         sqlite3_finalize(st);
         st = prepare("SELECT s.prev, s.name, MIN(s.segment) FROM splits s JOIN attempts a ON a.id = s.attempt "
-                     "WHERE a.map = ? AND a.kind = ? AND a.mode = ? AND NOT a.assisted AND (a.splices > 0) = ? AND s.splitset = ? GROUP BY s.prev, s.name");
+                     "WHERE a.map = ? AND a.kind = ? AND " BOARDMODEOF("a.") " = ? AND NOT a.assisted AND (a.splices > 0) = ? AND s.splitset = ? GROUP BY s.prev, s.name");
         if(!st) return false;
         bindtext(st, 1, map);
         bindtext(st, 2, kind);
-        sqlite3_bind_int(st, 3, mode);
+        sqlite3_bind_int(st, 3, boardmode(kind, mode));
         sqlite3_bind_int(st, 4, segmented ? 1 : 0);
         bindtext(st, 5, set);
         while(sqlite3_step(st) == SQLITE_ROW)
@@ -392,11 +397,11 @@ namespace game
     // the fastest finished run taken from flag side (runtimerflagside), -1 without one
     int statssidebest(const char *map, const char *kind, int mode, bool segmented, int side)
     {
-        sqlite3_stmt *st = prepare("SELECT MIN(runtime) FROM attempts WHERE map = ? AND kind = ? AND mode = ? AND (splices > 0) = ? AND side = ? AND finished AND NOT assisted");
+        sqlite3_stmt *st = prepare("SELECT MIN(runtime) FROM attempts WHERE map = ? AND kind = ? AND " BOARDMODEOF("") " = ? AND (splices > 0) = ? AND side = ? AND finished AND NOT assisted");
         if(!st) return -1;
         bindtext(st, 1, map);
         bindtext(st, 2, kind);
-        sqlite3_bind_int(st, 3, mode);
+        sqlite3_bind_int(st, 3, boardmode(kind, mode));
         sqlite3_bind_int(st, 4, segmented ? 1 : 0);
         sqlite3_bind_int(st, 5, side);
         int ms = sqlite3_step(st) == SQLITE_ROW && sqlite3_column_type(st, 0) != SQLITE_NULL ? sqlite3_column_int(st, 0) : -1;
@@ -407,10 +412,10 @@ namespace game
     // the maps with any attempt, finished or not, in a kind and mode
     void statsplayedmaps(const char *kind, int mode, vector<char *> &out)
     {
-        sqlite3_stmt *st = prepare("SELECT DISTINCT map FROM attempts WHERE kind = ? AND mode = ?");
+        sqlite3_stmt *st = prepare("SELECT DISTINCT map FROM attempts WHERE kind = ? AND " BOARDMODEOF("") " = ?");
         if(!st) return;
         bindtext(st, 1, kind);
-        sqlite3_bind_int(st, 2, mode);
+        sqlite3_bind_int(st, 2, boardmode(kind, mode));
         while(sqlite3_step(st) == SQLITE_ROW) out.add(newstring((const char *)sqlite3_column_text(st, 0)));
         sqlite3_finalize(st);
     }
@@ -419,11 +424,11 @@ namespace game
     {
         out = runsummary();
         sqlite3_stmt *st = prepare("SELECT COUNT(*), SUM(finished), MIN(CASE WHEN finished AND NOT assisted THEN runtime END) "
-                                   "FROM attempts WHERE map = ? AND kind = ? AND mode = ? AND (splices > 0) = ?");
+                                   "FROM attempts WHERE map = ? AND kind = ? AND " BOARDMODEOF("") " = ? AND (splices > 0) = ?");
         if(!st) return;
         bindtext(st, 1, map);
         bindtext(st, 2, kind);
-        sqlite3_bind_int(st, 3, mode);
+        sqlite3_bind_int(st, 3, boardmode(kind, mode));
         sqlite3_bind_int(st, 4, segmented ? 1 : 0);
         if(sqlite3_step(st) == SQLITE_ROW)
         {
@@ -433,13 +438,13 @@ namespace game
         }
         sqlite3_finalize(st);
         // the last finished run and the PB it was run against
-        st = prepare("SELECT a.runtime, (SELECT MIN(b.runtime) FROM attempts b WHERE b.map = a.map AND b.kind = a.kind AND b.mode = a.mode "
+        st = prepare("SELECT a.runtime, (SELECT MIN(b.runtime) FROM attempts b WHERE b.map = a.map AND b.kind = a.kind AND " BOARDMODEOF("b.") " = " BOARDMODEOF("a.") " "
                      "  AND (b.splices > 0) = (a.splices > 0) AND b.finished AND NOT b.assisted AND b.id < a.id) "
-                     "FROM attempts a WHERE a.map = ? AND a.kind = ? AND a.mode = ? AND (a.splices > 0) = ? AND a.finished ORDER BY a.date DESC, a.id DESC LIMIT 1");
+                     "FROM attempts a WHERE a.map = ? AND a.kind = ? AND " BOARDMODEOF("a.") " = ? AND (a.splices > 0) = ? AND a.finished ORDER BY a.date DESC, a.id DESC LIMIT 1");
         if(!st) return;
         bindtext(st, 1, map);
         bindtext(st, 2, kind);
-        sqlite3_bind_int(st, 3, mode);
+        sqlite3_bind_int(st, 3, boardmode(kind, mode));
         sqlite3_bind_int(st, 4, segmented ? 1 : 0);
         if(sqlite3_step(st) == SQLITE_ROW)
         {
@@ -447,12 +452,12 @@ namespace game
             if(sqlite3_column_type(st, 1) != SQLITE_NULL) out.lastpb = sqlite3_column_int(st, 1);
         }
         sqlite3_finalize(st);
-        st = prepare("SELECT AVG(runtime) FROM (SELECT runtime FROM attempts WHERE map = ? AND kind = ? AND mode = ? AND (splices > 0) = ? "
+        st = prepare("SELECT AVG(runtime) FROM (SELECT runtime FROM attempts WHERE map = ? AND kind = ? AND " BOARDMODEOF("") " = ? AND (splices > 0) = ? "
                      "AND finished AND NOT assisted ORDER BY date DESC, id DESC LIMIT 10)");
         if(!st) return;
         bindtext(st, 1, map);
         bindtext(st, 2, kind);
-        sqlite3_bind_int(st, 3, mode);
+        sqlite3_bind_int(st, 3, boardmode(kind, mode));
         sqlite3_bind_int(st, 4, segmented ? 1 : 0);
         if(sqlite3_step(st) == SQLITE_ROW && sqlite3_column_type(st, 0) != SQLITE_NULL) out.avg10 = int(sqlite3_column_double(st, 0) + 0.5);
         sqlite3_finalize(st);
@@ -536,11 +541,11 @@ namespace game
 
     bool statsghostchoice(const char *map, const char *kind, int mode, char *source, char *file, char *label)
     {
-        sqlite3_stmt *st = prepare("SELECT source, file, label FROM ghosts WHERE map = ? AND kind = ? AND mode = ?");
+        sqlite3_stmt *st = prepare("SELECT source, file, label FROM ghosts WHERE map = ? AND kind = ? AND " BOARDMODEOF("") " = ?");
         if(!st) return false;
         bindtext(st, 1, map);
         bindtext(st, 2, kind);
-        sqlite3_bind_int(st, 3, mode);
+        sqlite3_bind_int(st, 3, boardmode(kind, mode));
         bool found = sqlite3_step(st) == SQLITE_ROW;
         if(found)
         {
@@ -555,11 +560,18 @@ namespace game
 
     void statssetghost(const char *map, const char *kind, int mode, const char *source, const char *file, const char *label)
     {
-        sqlite3_stmt *st = prepare("INSERT OR REPLACE INTO ghosts(map, kind, mode, source, file, label) VALUES(?, ?, ?, ?, ?, ?)");
+        sqlite3_stmt *st = prepare("DELETE FROM ghosts WHERE map = ? AND kind = ? AND " BOARDMODEOF("") " = ?");
         if(!st) return;
         bindtext(st, 1, map);
         bindtext(st, 2, kind);
-        sqlite3_bind_int(st, 3, mode);
+        sqlite3_bind_int(st, 3, boardmode(kind, mode));
+        sqlite3_step(st);
+        sqlite3_finalize(st);
+        st = prepare("INSERT INTO ghosts(map, kind, mode, source, file, label) VALUES(?, ?, ?, ?, ?, ?)");
+        if(!st) return;
+        bindtext(st, 1, map);
+        bindtext(st, 2, kind);
+        sqlite3_bind_int(st, 3, boardmode(kind, mode));
         bindtext(st, 4, source);
         bindtext(st, 5, file && file[0] ? file : NULL);
         bindtext(st, 6, label && label[0] ? label : NULL);
@@ -662,7 +674,7 @@ namespace game
         if(!st) return def;
         bindtext(st, 1, map);
         bindtext(st, 2, kind);
-        sqlite3_bind_int(st, 3, mode);
+        sqlite3_bind_int(st, 3, boardmode(kind, mode));
         int64_t val = sqlite3_step(st) == SQLITE_ROW && sqlite3_column_type(st, 0) != SQLITE_NULL ? sqlite3_column_int64(st, 0) : def;
         sqlite3_finalize(st);
         return val;
@@ -691,11 +703,11 @@ namespace game
     {
         maplist.setsize(0);
         sqlite3_stmt *st = prepare(
-            "SELECT map, kind, mode, SUM(splices = 0), SUM(finished AND splices = 0),"
+            "SELECT map, kind, " BOARDMODEOF("") ", SUM(splices = 0), SUM(finished AND splices = 0),"
             "  MIN(CASE WHEN finished AND NOT assisted AND splices = 0 THEN runtime END),"
             "  SUM(splices > 0), MIN(CASE WHEN finished AND NOT assisted AND splices > 0 THEN runtime END),"
             "  SUM(ticks), MAX(date) "
-            "FROM attempts WHERE instr(lower(map), lower(?)) GROUP BY map, kind, mode ORDER BY MAX(date) DESC");
+            "FROM attempts WHERE instr(lower(map), lower(?)) GROUP BY map, kind, " BOARDMODEOF("") " ORDER BY MAX(date) DESC");
         if(!st) { intret(0); return; }
         bindtext(st, 1, filter);
         while(sqlite3_step(st) == SQLITE_ROW)
@@ -719,9 +731,9 @@ namespace game
         loopv(maplist)
         {
             mapstats &m = maplist[i];
-            m.avg10 = queryint("SELECT AVG(runtime) FROM (SELECT runtime FROM attempts WHERE map = ? AND kind = ? AND mode = ? AND finished AND NOT assisted AND splices = 0 "
+            m.avg10 = queryint("SELECT AVG(runtime) FROM (SELECT runtime FROM attempts WHERE map = ? AND kind = ? AND " BOARDMODEOF("") " = ? AND finished AND NOT assisted AND splices = 0 "
                                "ORDER BY date DESC, id DESC LIMIT 10)", m.map, m.kind, m.mode, -1);
-            m.pbdate = queryint64("SELECT date FROM attempts WHERE map = ? AND kind = ? AND mode = ? AND finished AND NOT assisted AND splices = 0 "
+            m.pbdate = queryint64("SELECT date FROM attempts WHERE map = ? AND kind = ? AND " BOARDMODEOF("") " = ? AND finished AND NOT assisted AND splices = 0 "
                                   "ORDER BY runtime, date, id LIMIT 1", m.map, m.kind, m.mode, -1);
         }
         if(statssort == 1) maplist.sort(statsbymap);
@@ -778,17 +790,17 @@ namespace game
         char sql[1024];
         nformatstring(sql, sizeof(sql),
             "SELECT a.id, a.date, a.finished, a.runtime, a.ticks, a.splices, a.idle, a.replay, "
-            "  a.finished AND NOT a.assisted AND NOT EXISTS (SELECT 1 FROM attempts b WHERE b.map = a.map AND b.kind = a.kind AND b.mode = a.mode "
+            "  a.finished AND NOT a.assisted AND NOT EXISTS (SELECT 1 FROM attempts b WHERE b.map = a.map AND b.kind = a.kind AND " BOARDMODEOF("b.") " = " BOARDMODEOF("a.") " "
             "    AND b.finished AND NOT b.assisted AND (b.splices > 0) = (a.splices > 0) AND (?4 = 0 OR b.side = ?4) "
             "    AND (b.date < a.date OR (b.date = a.date AND b.id < a.id)) AND b.runtime <= a.runtime) AS waspb "
-            "FROM attempts a WHERE a.map = ?1 AND a.kind = ?2 AND a.mode = ?3 AND (?4 = 0 OR a.side = ?4) AND (?5 = 0 OR a.finished) "
+            "FROM attempts a WHERE a.map = ?1 AND a.kind = ?2 AND " BOARDMODEOF("a.") " = ?3 AND (?4 = 0 OR a.side = ?4) AND (?5 = 0 OR a.finished) "
             "%s ORDER BY %s LIMIT 100",
             *pbs ? "AND waspb" : "", *fastest ? "a.finished DESC, a.runtime, a.id" : "a.date DESC, a.id DESC");
         sqlite3_stmt *st = prepare(sql);
         if(!st) { intret(0); return; }
         bindtext(st, 1, map);
         bindtext(st, 2, kind);
-        sqlite3_bind_int(st, 3, *mode);
+        sqlite3_bind_int(st, 3, boardmode(kind, *mode));
         sqlite3_bind_int(st, 4, *side);
         sqlite3_bind_int(st, 5, *finished || *pbs ? 1 : 0);
         int pbid[2];
@@ -810,13 +822,13 @@ namespace game
             a.ispb = 0;
         }
         sqlite3_finalize(st);
-        st = prepare("SELECT id, splices > 0 FROM attempts WHERE map = ?1 AND kind = ?2 AND mode = ?3 AND (?4 = 0 OR side = ?4) "
+        st = prepare("SELECT id, splices > 0 FROM attempts WHERE map = ?1 AND kind = ?2 AND " BOARDMODEOF("") " = ?3 AND (?4 = 0 OR side = ?4) "
                      "AND finished AND NOT assisted ORDER BY runtime, id");
         if(st)
         {
             bindtext(st, 1, map);
             bindtext(st, 2, kind);
-            sqlite3_bind_int(st, 3, *mode);
+            sqlite3_bind_int(st, 3, boardmode(kind, *mode));
             sqlite3_bind_int(st, 4, *side);
             while(sqlite3_step(st) == SQLITE_ROW)
             {
@@ -865,7 +877,7 @@ namespace game
     // statsaverage map kind mode: the average of a category's last 10 finished normal runs, "" without any
     ICOMMAND(statsaverage, "ssi", (char *map, char *kind, int *mode),
     {
-        int avg = queryint("SELECT AVG(runtime) FROM (SELECT runtime FROM attempts WHERE map = ? AND kind = ? AND mode = ? AND finished AND NOT assisted AND splices = 0 "
+        int avg = queryint("SELECT AVG(runtime) FROM (SELECT runtime FROM attempts WHERE map = ? AND kind = ? AND " BOARDMODEOF("") " = ? AND finished AND NOT assisted AND splices = 0 "
                            "ORDER BY date DESC, id DESC LIMIT 10)", map, kind, *mode, -1);
         result(avg >= 0 ? formatms(avg) : "");
     });
