@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"speedbraten/server/board"
 )
@@ -163,11 +165,11 @@ func (a *Archive) git(args ...string) (string, error) {
 	return out.String(), nil
 }
 
-// a path part from free text: letters, digits, '-' and '_'
+// a path part from free text: letters and digits of any script, '-' and '_'
 func part(s string) string {
 	s = strings.Map(func(c rune) rune {
 		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '_', c == '-':
+		case unicode.IsLetter(c), unicode.IsDigit(c), c == '_', c == '-':
 			return c
 		case c == ' ' || c == '.' || c == ':':
 			return '-'
@@ -258,6 +260,14 @@ func message(added []file, removed int) string {
 	return subject + "\n\n" + strings.Join(lines, "\n")
 }
 
+func link(path string) string {
+	parts := strings.Split(path, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return strings.Join(parts, "/")
+}
+
 func cell(s string) string { return strings.NewReplacer("|", `\|`, "`", "'", "\n", " ").Replace(s) }
 
 func readme(want map[string]file, top int) []byte {
@@ -293,7 +303,7 @@ func readme(want map[string]file, top int) []byte {
 		fmt.Fprintf(&w, "\n### %s\n\n| # | time | player | date | replay |\n|---|---|---|---|---|\n", cell(label(k)))
 		for _, f := range fs {
 			fmt.Fprintf(&w, "| %d | %s | %s | %s | [%s](%s) |\n", f.entry.Rank, board.Time(f.entry.MS), cell(f.entry.Name),
-				f.entry.When.UTC().Format("2006-01-02"), cell(filepath.Base(f.path)), f.path)
+				f.entry.When.UTC().Format("2006-01-02"), cell(filepath.Base(f.path)), link(f.path))
 		}
 	}
 	return w.Bytes()

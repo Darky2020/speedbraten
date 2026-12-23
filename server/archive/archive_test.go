@@ -75,7 +75,7 @@ func entries(runs ...int64) []board.Entry {
 
 func files(t *testing.T, remote string) []string {
 	t.Helper()
-	out := strings.Fields(run(t, remote, "ls-tree", "-r", "--name-only", "main"))
+	out := strings.Fields(run(t, remote, "-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", "main"))
 	sort.Strings(out)
 	return out
 }
@@ -181,5 +181,23 @@ func TestSyncRetriesAFailedPush(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(files(t, remote), " "), "run8") {
 		t.Fatal("the commit left behind by the failed push was not pushed later")
+	}
+}
+
+func TestNamesInAnyScriptStayInFileNames(t *testing.T) {
+	a, remote, src := setup(t)
+	e := entries(4)
+	e[0].Name = "Øяčнıďéє|x"
+	src.boards = []*board.Board{{Key: board.Key{Map: "mpsp6a", Kind: "campaign", Mode: -3}, Entries: e}}
+	if _, err := a.Sync(src); err != nil {
+		t.Fatal(err)
+	}
+	want := "campaign/mpsp6a/SP/1_0-10-000_Øяčнıďéєx_run4.sbr"
+	if got := strings.Join(files(t, remote), " "); !strings.Contains(got, want) {
+		t.Fatalf("pushed %s, want %s", got, want)
+	}
+	readme, _ := os.ReadFile(filepath.Join(a.Dir, "README.md"))
+	if !strings.Contains(string(readme), "(campaign/mpsp6a/SP/1_0-10-000_%C3%98%D1%8F") {
+		t.Errorf("README link not escaped:\n%s", readme)
 	}
 }
