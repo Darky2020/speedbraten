@@ -475,8 +475,12 @@ namespace game
     }
 
     int wasfullconsole = 0;
+    // TAB held down: the scoreboard stays open through what would close it (a respawn, a replay starting)
+    static bool scoresheld = false;
+
     void showscores(bool on)
     {
+        if(!on && scoresheld) return;
         if(on && !wasfullconsole)
         {
             wasfullconsole = fullconsole;
@@ -491,7 +495,7 @@ namespace game
         showscoreboard = on ? 1 : 0;
         scoreboard.show(on);
     }
-    ICOMMAND(showscores, "D", (int *down), showscores(*down!=0));
+    ICOMMAND(showscores, "D", (int *down), { scoresheld = *down!=0; showscores(scoresheld); });
     VARFN(scoreboard, showscoreboard, 0, 0, 1, showscores(showscoreboard!=0));
 
     VARP(hudscore, 0, 0, 1);

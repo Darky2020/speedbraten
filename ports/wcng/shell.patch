@@ -4318,6 +4318,24 @@
              g.end();
          }
  
+@@ -879,12 +882,16 @@
+         return showscoreboard != 0; //NEW
+     }
+ 
++    // TAB held down: the scoreboard stays open through what would close it (a respawn, a replay starting)
++    static bool scoresheld = false;
++
+     void showscores(bool on)
+     {
++        if(!on && scoresheld) return;
+         showscoreboard = on ? 1 : 0;
+         scoreboard.show(on);
+     }
+-    ICOMMAND(showscores, "D", (int *down), showscores(*down!=0));
++    ICOMMAND(showscores, "D", (int *down), { scoresheld = *down!=0; showscores(scoresheld); });
+ 
+     VARP(hudscore, 0, 0, 1);
+     FVARP(hudscorescale, 0.5, 1.0, 2.0);
 --- a/fpsgame/server.cpp
 +++ b/fpsgame/server.cpp
 @@ -38,12 +38,19 @@
