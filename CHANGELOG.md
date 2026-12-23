@@ -14,6 +14,9 @@
 - Replays of a map updated since play on the version they were recorded on.
 - An open map page shows new PBs and records.
 - Legacy records mark lagruns.
+- Settings: open the backgrounds folder, choose ffmpeg, and undo what you changed since opening.
+- Spectating: holding TAB keeps the scoreboard open when the player you watch dies.
+- Play along from spectating joins the player's lobby instead of opening your own.
 
 ## v0.3.16
 

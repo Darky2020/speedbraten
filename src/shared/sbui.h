@@ -31,6 +31,7 @@ namespace sbui
     extern void openscreen(const char *name);
     extern void closescreen();
     extern const char *openscreenname(); // NULL when none is open
+    extern int uiopenings(); // counts the screens opening while none was open
     // closes the screen and runs cmd once the frame is drawn: a map load started while drawing
     // would show no loading screen
     extern void closeandrun(const char *cmd);

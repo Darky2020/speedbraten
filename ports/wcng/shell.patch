@@ -1393,7 +1393,7 @@
      if(wasmain > mainmenu || clearlater)
 --- a/engine/movie.cpp
 +++ b/engine/movie.cpp
-@@ -8,10 +8,121 @@
+@@ -8,10 +8,141 @@
  //   kino - ok
  
  #include "engine.h"
@@ -1479,6 +1479,26 @@
 +    return false;
 +}
 +
++// the ffmpeg videos would be encoded with, or "" for none; looked for again when movieffmpegpath changes
++ICOMMAND(movieffmpegfound, "", (),
++{
++    static string checked = "";
++    static string found = "";
++    static bool done = false;
++    if(!done || strcmp(checked, movieffmpegpath))
++    {
++        done = true;
++        copystring(checked, movieffmpegpath);
++        string bin;
++        copystring(bin, ffmpegbin);
++        const char *encoder = ffmpegencoder;
++        copystring(found, findffmpeg() ? ffmpegbin : "");
++        copystring(ffmpegbin, bin);
++        ffmpegencoder = encoder;
++    }
++    result(found);
++});
++
 +// runs ffmpegbin with args: with pipe, leaves it open for writing; with out, reads its output and returns its exit status
 +static int runffmpeg(const char *args, const char *mode, FILE **pipe, char *out, int outlen)
 +{
@@ -1515,7 +1535,7 @@
  struct aviindexentry
  {
      int frame, type, size;
-@@ -34,6 +145,8 @@
+@@ -34,6 +165,8 @@
  struct aviwriter
  {
      stream *f;
@@ -1524,7 +1544,7 @@
      uchar *yuv;
      uint videoframes;
      stream::offset totalsize;
-@@ -66,6 +179,11 @@
+@@ -66,6 +199,11 @@
      
      double filespaceguess() 
      {
@@ -1536,7 +1556,7 @@
          return double(totalsize);
      }
         
-@@ -111,8 +229,46 @@
+@@ -111,8 +249,46 @@
          if(len & 1) { f->putchar(0x00); totalsize++; }
      }
      
@@ -1583,7 +1603,7 @@
          if(!f) return;
          flushsegment();
  
-@@ -172,11 +328,13 @@
+@@ -172,11 +348,13 @@
          DELETEP(f);
      }
      
@@ -1599,7 +1619,7 @@
          
          extern bool nosound; // sound.cpp
          if(sound && !nosound) 
-@@ -203,8 +361,39 @@
+@@ -203,8 +381,39 @@
          if(yuv) delete [] yuv;
      }
      
@@ -1639,7 +1659,7 @@
          f = openfile(filename, "wb");
          if(!f) return false;
          
-@@ -603,6 +792,8 @@
+@@ -603,6 +812,8 @@
                  endianswap((short *)data, framesize/2);
                  break;
          }
@@ -1648,7 +1668,7 @@
         
          if(totalsize - segments.last().offset + framesize > 1000*1000*1000 && !nextsegment()) return false;
   
-@@ -730,6 +921,12 @@
+@@ -730,6 +941,12 @@
          }
  
          const uint framesize = (videow * videoh * 3) / 2;
@@ -1661,7 +1681,7 @@
          if(totalsize - segments.last().offset + framesize > 1000*1000*1000 && !nextsegment()) return false;
  
          while(videoframes <= frame) addindex(videoframes++, 0, framesize);
-@@ -821,6 +1018,15 @@
+@@ -821,6 +1038,15 @@
      static SDL_mutex *videolock = NULL;
      static SDL_cond *shouldencode = NULL, *shouldread = NULL;
  
@@ -1677,7 +1697,7 @@
      bool isrecording() { return file != NULL; }
      
      float calcquality()
-@@ -898,7 +1104,7 @@
+@@ -898,7 +1124,7 @@
          SDL_UnlockMutex(soundlock);
      }
      
@@ -1686,7 +1706,7 @@
      {
          if(file) return;
         
-@@ -910,7 +1116,7 @@
+@@ -910,7 +1136,7 @@
   
          int fps, bestdiff, worstdiff;
          getfps(fps, bestdiff, worstdiff);
@@ -1695,7 +1715,7 @@
          
          if(videow%2) videow += 1;
          if(videoh%2) videoh += 1;
-@@ -925,6 +1131,8 @@
+@@ -925,6 +1151,8 @@
          conoutf("movie recording to: %s %dx%d @ %dfps%s", file->filename, file->videow, file->videoh, file->videofps, (file->soundfrequency>0)?" + sound":"");
          
          starttime = gettime();
@@ -1704,7 +1724,7 @@
          loopi(file->videofps) stats[i] = 0;
          statsindex = 0;
          dps = 0;
-@@ -985,9 +1193,18 @@
+@@ -985,9 +1213,18 @@
   
          static const char * const mesgs[] = { "ok", "stopped", "computer too slow", "file error"};
          conoutf("movie recording halted: %s, %d frames", mesgs[state], file->videoframes);
@@ -1723,7 +1743,7 @@
      }
   
      void readbuffer(videobuffer &m, uint nextframe)
-@@ -1030,11 +1247,11 @@
+@@ -1030,11 +1267,11 @@
                       
              if(tw < (uint)screenw || th < (uint)screenh)
              {
@@ -1737,7 +1757,7 @@
              }
              else
              {
-@@ -1081,7 +1298,7 @@
+@@ -1081,7 +1318,7 @@
                  glBindFramebuffer_(GL_FRAMEBUFFER, scalefb);
                  glReadPixels(0, 0, m.w, m.h, GL_BGRA, GL_UNSIGNED_BYTE, m.video);
              }
@@ -1746,7 +1766,7 @@
              glViewport(0, 0, screenw, screenh);
  
          }
-@@ -1096,9 +1313,11 @@
+@@ -1096,9 +1333,11 @@
              stop();
              return false;
          }
@@ -1760,7 +1780,7 @@
          if(!videobuffers.full() && (lastframe == ~0U || nextframe > lastframe))
          {
              videobuffer &m = videobuffers.adding();
-@@ -1143,12 +1362,194 @@
+@@ -1143,12 +1382,194 @@
          glDisable(GL_BLEND);
      }
  
@@ -1956,7 +1976,7 @@
  VARP(moview, 0, 320, 10000);
  VARP(movieh, 0, 240, 10000);
  VARP(moviefps, 1, 24, 1000);
-@@ -1161,5 +1562,103 @@
+@@ -1161,5 +1582,103 @@
  }
  
  COMMAND(movie, "s");

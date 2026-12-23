@@ -30,7 +30,7 @@ namespace sbui
     // function statics: screens register from other files' static initializers
     struct screen { const char *name; drawfn draw; bool (*back)(); };
     static vector<screen> &screenlist() { static vector<screen> v; return v; }
-    static int current = -1;
+    static int current = -1, openings = 0;
 
     struct cornerbutton { const char *label, *action; int order; bool (*shown)(); box drawn; };
     static vector<cornerbutton> &cornerlist() { static vector<cornerbutton> v; return v; }
@@ -87,6 +87,8 @@ namespace sbui
     static vector<int> returnstack, claimedstack;
     static Uint32 returnmillis = 0;
 
+    int uiopenings() { return openings; }
+
     void openscreen(const char *name)
     {
         returnstack.setsize(0);
@@ -97,6 +99,7 @@ namespace sbui
             {
                 if(current < 0)
                 {
+                    openings++;
                     cursorx = menucursorvalid ? menucursorx : 0.5f;
                     cursory = menucursorvalid ? menucursory : 0.5f;
                 }

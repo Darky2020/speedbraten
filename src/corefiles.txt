@@ -19,6 +19,7 @@ engine/sbui.cpp
 engine/sbui_icons.h
 engine/simloop.cpp
 engine/sysinfo.cpp
+engine/osdialog.cpp
 engine/varstate.h
 engine/witnessnet.cpp
 fpsgame/clientstate.h

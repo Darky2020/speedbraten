@@ -90,6 +90,26 @@ static bool findffmpeg()
     return false;
 }
 
+// the ffmpeg videos would be encoded with, or "" for none; looked for again when movieffmpegpath changes
+ICOMMAND(movieffmpegfound, "", (),
+{
+    static string checked = "";
+    static string found = "";
+    static bool done = false;
+    if(!done || strcmp(checked, movieffmpegpath))
+    {
+        done = true;
+        copystring(checked, movieffmpegpath);
+        string bin;
+        copystring(bin, ffmpegbin);
+        const char *encoder = ffmpegencoder;
+        copystring(found, findffmpeg() ? ffmpegbin : "");
+        copystring(ffmpegbin, bin);
+        ffmpegencoder = encoder;
+    }
+    result(found);
+});
+
 // runs ffmpegbin with args: with pipe, leaves it open for writing; with out, reads its output and returns its exit status
 static int runffmpeg(const char *args, const char *mode, FILE **pipe, char *out, int outlen)
 {

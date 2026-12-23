@@ -34,7 +34,7 @@ namespace game
     enum
     {
         SP_BANDS = 1, SP_GHOSTSOURCE, SP_GHOSTLABEL, SP_RACESTART, SP_SPLITSETS, SP_SPLITSETNAME, SP_SPLITEDIT,
-        SP_PICTURES, SP_HUBSTATUS, SP_WITNESSSTATUS, SP_BOUNCEFREEZE, SP_STUCKSCAN, SP_RENDERCUSTOM
+        SP_PICTURES, SP_HUBSTATUS, SP_WITNESSSTATUS, SP_BOUNCEFREEZE, SP_STUCKSCAN, SP_RENDERCUSTOM, SP_FFMPEG
     };
 
     struct settingrow
@@ -56,7 +56,7 @@ namespace game
         ROW(G_DISPLAY, "Run timer", "Size", C_STEPS, "runtimerscale", 0.05f, "%.2f", "scale big small", "The run timer's text size."),
         ROW2(G_DISPLAY, "Run timer", "Position", C_STEPS, "runtimerx", 0.01f, "%.2f", C_STEPS, "runtimery", 0.01f, "%.2f", "move place x y", "Where the timer's centre sits, as a fraction of the screen's width and height. Edit HUD moves it with the mouse."),
         ROW(G_DISPLAY, "Run timer", "Board's #1 under the timer", C_TOGGLE, "runtimerrecord", 0, NULL, "record wr best top", "While connected to the hub: the best time on this map's board, at half the timer's size under it."),
-        ROW(G_DISPLAY, "Run timer", "Sub-tick time after a finish", C_TOGGLE, "runtimersubtick", 0, NULL, "tick precision", "After a flagrun or race finish: how much earlier the finish would have made the time one tick less, next to the time."),
+        ROW(G_DISPLAY, "Run timer", "Sub-tick time after a finish", C_TOGGLE, "runtimersubtick", 0, NULL, "tick precision", "After a flagrun or race finish, next to the time: how much faster you needed to finish to take one tick off your time."),
         ROW(G_DISPLAY, "Run timer", "Colour: before the start", C_COLOUR, "runtimeridlecolour", 0, NULL, "color idle", "The timer's colour before the run starts."),
         ROW(G_DISPLAY, "Run timer", "Colour: running", C_COLOUR, "runtimercolour", 0, NULL, "color", "The timer's colour while the run is timed."),
         ROW(G_DISPLAY, "Run timer", "Colour: new PB", C_COLOUR, "runtimerpbcolour", 0, NULL, "color finished personal best", "The timer's colour after a finish that sets a new PB."),
@@ -65,14 +65,14 @@ namespace game
         ROW(G_DISPLAY, "Run timer", "Colour: board's #1 line", C_COLOUR, "runtimerrecordcolour", 0, NULL, "color record", "The colour of the board's #1 line under the timer."),
 
         ROW(G_DISPLAY, "Speedometer", "Show", C_TOGGLE, "speedometer", 0, NULL, "speed velocity ups hud", "Draws your speed in units per second."),
-        ROW(G_DISPLAY, "Speedometer", "Count vertical speed (3D)", C_TOGGLE, "speedometer3d", 0, NULL, "3d vertical falling", "On: the full speed, falling and rising included. Off: horizontal speed only."),
+        ROW(G_DISPLAY, "Speedometer", "Also show 3D speed", C_TOGGLE, "speedometer3d", 0, NULL, "3d vertical falling count", "Adds a second number next to your speed that includes your vertical speed (falling and rising)."),
         ROW(G_DISPLAY, "Speedometer", "Size", C_STEPS, "speedometerscale", 0.05f, "%.2f", "scale big small", "The speedometer's text size."),
         ROW2(G_DISPLAY, "Speedometer", "Position", C_STEPS, "speedometerx", 0.01f, "%.2f", C_STEPS, "speedometery", 0.01f, "%.2f", "move place x y", "Where the speedometer's centre sits, as a fraction of the screen's width and height."),
         ROW2(G_DISPLAY, "Speedometer", "Smooth over", C_TOGGLE, "speedometersmooth", 0, NULL, C_FIELD, "speedometersmoothms", 0, "%.0f ms", "average jitter", "Shows the average speed over this many ms, so the number doesn't flicker."),
         SPECIAL(G_DISPLAY, "Speedometer", "Colour by horizontal speed", SP_BANDS, "speedometerbands", "color bands", "From each speed up, the speedometer takes that band's colour. The speed is horizontal, whatever 3D is set to."),
 
         ROW(G_DISPLAY, "Splits", "Show under the timer", C_TOGGLE, "splithud", 0, NULL, "checkpoint segment hud", "The last split's time and its difference to your PB's, under the run timer."),
-        ROW(G_DISPLAY, "Splits", "Text size, of the timer's", C_STEPS, "splitscale", 0.1f, "%.1f", "scale big small", "The split lines' text size, relative to the run timer's."),
+        ROW(G_DISPLAY, "Splits", "Text size", C_STEPS, "splitscale", 0.1f, "%.1f", "scale big small", "The split lines' text size, as a multiple of the run timer's: 1.0 is the same size."),
         ROW(G_DISPLAY, "Splits", "List every split", C_TOGGLE, "splitlist", 0, NULL, "checkpoint all", "Lists every split of the run instead of the last one."),
         ROW(G_DISPLAY, "Splits", "Show split zones while playing", C_TOGGLE, "splitshowzones", 0, NULL, "checkpoint area box", "Draws the boxes that count as reaching each split."),
         ROW(G_DISPLAY, "Splits", "Fade out after the last split", C_FIELD, "splitfade", 0, "%.0f ms", "hide disappear", "How long the split lines stay after the last split before fading. 0 keeps them."),
@@ -86,8 +86,8 @@ namespace game
         ROW(G_DISPLAY, "Layout", "Scroll step", C_FIELD, "sbuiwheelstep", 0, "%.0f", "scrolling speed notch wheel mouse", "How far one wheel notch scrolls these screens."),
         ROW(G_DISPLAY, "Layout", "Scroll speed", C_FIELD, "sbuitrackpadscroll", 0, "%.0f", "scrolling touchpad trackpad smooth", "How far continuous scrolling moves these screens."),
 
-        ROW(G_DISPLAY, "Menu background", "Image", C_PILLS, "menubackground", 0, "default chosen random", "wallpaper picture", "Default: the game's tiles. Chosen: the picture picked below. Random: switches between your pictures."),
-        SPECIAL(G_DISPLAY, "Menu background", "Pictures", SP_PICTURES, "menubackgroundfile", "wallpaper image", "Put .png or .jpg files in backgrounds/ in your home folder. Clicking one chooses it."),
+        ROW(G_DISPLAY, "Menu background", "Image", C_PILLS, "menubackground", 0, "default chosen random", "wallpaper picture", "Default: the default background. Chosen: the picture picked below. Random: switches between your pictures."),
+        SPECIAL(G_DISPLAY, "Menu background", "Pictures", SP_PICTURES, "menubackgroundfile", "wallpaper image", "Put .png or .jpg files in the backgrounds folder; open folder shows it. Clicking a picture chooses it."),
         ROW(G_DISPLAY, "Menu background", "Show the logo", C_TOGGLE, "menubackgroundlogo", 0, NULL, "", "The logo over the background."),
         ROW(G_DISPLAY, "Menu background", "Random: switch every", C_FIELD, "menubackgroundinterval", 0, "%.0f s", "interval", "With Random: how long each picture stays."),
         ROW(G_DISPLAY, "Menu background", "Random: fade", C_FIELD, "menubackgroundfade", 0, "%.0f ms", "transition", "With Random: how long switching pictures takes."),
@@ -100,7 +100,7 @@ namespace game
         ROW(G_GHOSTS, "Your ghost", "Show the ghost of your PB", C_TOGGLE, "ghost", 0, NULL, "pb personal best", "Your PB run plays along as a see-through player."),
         ROW(G_GHOSTS, "Your ghost", "Opacity", C_SLIDER, "ghostalpha", 0, "%.2f", "transparency alpha see-through", "How solid the ghost looks."),
         ROW(G_GHOSTS, "Your ghost", "Show while the timer is stopped", C_TOGGLE, "ghostidle", 0, NULL, "idle before after finish", "Flagruns: the ghost also before the run starts and after the finish."),
-        ROW(G_GHOSTS, "Your ghost", "Normal runs race the segmented PB", C_TOGGLE, "ghostsegpb", 0, NULL, "segmented", "Without a choice for the map, the ghost is your segmented PB instead of your PB."),
+        ROW(G_GHOSTS, "Your ghost", "Normal runs race the segmented PB", C_TOGGLE, "ghostsegpb", 0, NULL, "segmented", "Use this if you want to race your segmented PB rather than your normal PB."),
         SPECIAL(G_GHOSTS, "Your ghost", "On this map, race", SP_GHOSTSOURCE, NULL, "source segmented file", "Which run the ghost plays on this map."),
         SPECIAL(G_GHOSTS, "Your ghost", "Label", SP_GHOSTLABEL, NULL, "name", "The name shown over the ghost on this map."),
         ROW(G_GHOSTS, "Your ghost", "Show / hide ghosts key", C_KEYS, "toggleghosts", 0, NULL, "ghost bind", "Shows or hides your ghost and lobby ghosts together."),
@@ -128,53 +128,53 @@ namespace game
         SPECIAL(G_RUNS, "Split sets", "Name", SP_SPLITSETNAME, NULL, "checkpoint create rename delete", "Type a name, then create a new set or rename the chosen one."),
         SPECIAL(G_RUNS, "Split sets", "Splits on this map", SP_SPLITEDIT, NULL, "checkpoint edit", "Opens the split editor."),
 
-        ROW(G_PRACTICE, "Loadout", "Health, armour, ammo, quad", C_BUTTON, "sbuiclose; loadout 1", 0, "open", "loadout ammo health armour quad invincible god insta effic", "A side panel that gives you a loadout at once. Runs using it don't count."),
+        ROW(G_PRACTICE, "Loadout", "Health, armour, ammo, quad", C_BUTTON, "sbuiclose; loadout 1", 0, "open", "loadout ammo health armour quad invincible god insta effic", "A side panel to give yourself any health, armour, ammo and quad for practice. Runs using it don't count."),
         ROW(G_PRACTICE, "Visualizers", "Practice visualizers", C_TOGGLE, "practicevisualizers", 0, NULL, "practice helpers show", "Turns on everything ticked below. Not saved: every launch starts with it off."),
-        ROW(G_PRACTICE, "Map materials", "Clip", C_TOGGLE, "practiceclip", 0, NULL, "material", "Clip material."),
-        ROW(G_PRACTICE, "Map materials", "Noclip", C_TOGGLE, "practicenoclip", 0, NULL, "material", "Noclip material."),
-        ROW(G_PRACTICE, "Map materials", "Death", C_TOGGLE, "practicedeath", 0, NULL, "material kill", "Death material."),
-        ROW(G_PRACTICE, "Map materials", "Game clip", C_TOGGLE, "practicegameclip", 0, NULL, "material", "Game clip material."),
-        ROW(G_PRACTICE, "Map objects", "Jumppads", C_TOGGLE, "practicejumppads", 0, NULL, "pad", "Jumppads and where they push."),
-        ROW(G_PRACTICE, "Map objects", "Teleports", C_TOGGLE, "practiceteleports", 0, NULL, "teleporter", "Teleports and where they lead."),
-        ROW(G_PRACTICE, "Map objects", "Spawn points", C_TOGGLE, "practicespawns", 0, NULL, "start", "Player starts."),
-        ROW(G_PRACTICE, "Map objects", "Flagrun flags", C_TOGGLE, "practiceflags", 0, NULL, "ctf", "Flagrun flags."),
-        ROW(G_PRACTICE, "Map objects", "Race finishes", C_TOGGLE, "practiceracefinish", 0, NULL, "end", "Race finishes."),
-        ROW(G_PRACTICE, "Map objects", "Campaign finishes", C_TOGGLE, "practicecampaignfinish", 0, NULL, "sp end", "The triggers that end or change a campaign map."),
-        ROW(G_PRACTICE, "Map objects", "Campaign triggers", C_TOGGLE, "practicetriggers", 0, NULL, "sp", "The other level triggers."),
-        ROW(G_PRACTICE, "Monsters", "Monster groups", C_TOGGLE, "practicegroups", 0, NULL, "tag", "Monsters by their group (tag)."),
-        ROW(G_PRACTICE, "Monsters", "Monster health", C_TOGGLE, "practicehealth", 0, NULL, "hp damage", "Damaged monsters' health."),
-        ROW(G_PRACTICE, "Monsters", "Explosive health", C_TOGGLE, "practicebarrels", 0, NULL, "barrel hp", "Barrels' health."),
-        ROW2(G_PRACTICE, "Monsters", "Through walls, within", C_TOGGLE, "practicexray", 0, NULL, C_FIELD, "practicexrayradius", 0, "%.0f", "xray wallhack", "Living monsters' boxes through walls, up to this far away. 0: the whole map."),
-        ROW2(G_PRACTICE, "Bounce edges", "Bounce edges, within", C_TOGGLE, "practicebounceedges", 0, NULL, C_FIELD, "practicebounceradius", 0, "%.0f", "gravity edge", "Top edges that clear built-up gravity when risen past, up to this far away. 0: the whole map."),
-        ROW(G_PRACTICE, "Bounce edges", "Shallow approaches", C_TOGGLE, "practicebounceshallow", 0, NULL, "", "For the looked-at edge: the approaches that slide up its side."),
-        ROW(G_PRACTICE, "Bounce edges", "Head on", C_TOGGLE, "practicebounceheadon", 0, NULL, "takeoff", "For the looked-at edge: its head-on takeoff zones."),
+        ROW(G_PRACTICE, "Map materials", "Clip", C_TOGGLE, "practiceclip", 0, NULL, "material", "Shows clip material (invisible walls that block players) outside edit mode."),
+        ROW(G_PRACTICE, "Map materials", "Noclip", C_TOGGLE, "practicenoclip", 0, NULL, "material", "Shows noclip material (geometry you pass through) outside edit mode."),
+        ROW(G_PRACTICE, "Map materials", "Death", C_TOGGLE, "practicedeath", 0, NULL, "material kill", "Shows death material (kills you on touch) outside edit mode."),
+        ROW(G_PRACTICE, "Map materials", "Game clip", C_TOGGLE, "practicegameclip", 0, NULL, "material", "Shows gameclip material outside edit mode."),
+        ROW(G_PRACTICE, "Map objects", "Jumppads", C_TOGGLE, "practicejumppads", 0, NULL, "pad", "Draws each jumppad's trigger area and the way it pushes you."),
+        ROW(G_PRACTICE, "Map objects", "Teleports", C_TOGGLE, "practiceteleports", 0, NULL, "teleporter", "Draws each teleport's trigger area and where it sends you."),
+        ROW(G_PRACTICE, "Map objects", "Spawn points", C_TOGGLE, "practicespawns", 0, NULL, "start", "Draws a player-sized box at each player start, where spawning puts you."),
+        ROW(G_PRACTICE, "Map objects", "Flagrun flags", C_TOGGLE, "practiceflags", 0, NULL, "ctf", "Draws the area your feet must enter to take or score each flag."),
+        ROW(G_PRACTICE, "Map objects", "Race finishes", C_TOGGLE, "practiceracefinish", 0, NULL, "end", "Draws each race finish where your body has to reach it (one eye height below the finish cube)."),
+        ROW(G_PRACTICE, "Map objects", "Campaign finishes", C_TOGGLE, "practicecampaignfinish", 0, NULL, "sp end", "Draws the triggers that end or change a campaign map."),
+        ROW(G_PRACTICE, "Map objects", "Campaign triggers", C_TOGGLE, "practicetriggers", 0, NULL, "sp", "Draws the other level triggers of campaign maps."),
+        ROW(G_PRACTICE, "Monsters", "Monster groups", C_TOGGLE, "practicegroups", 0, NULL, "tag", "Shows which group (tag) each monster belongs to."),
+        ROW(G_PRACTICE, "Monsters", "Monster health", C_TOGGLE, "practicehealth", 0, NULL, "hp damage", "Shows how much health damaged monsters have left."),
+        ROW(G_PRACTICE, "Monsters", "Explosive health", C_TOGGLE, "practicebarrels", 0, NULL, "barrel hp", "Shows how much health each barrel has left."),
+        ROW2(G_PRACTICE, "Monsters", "Through walls, within", C_TOGGLE, "practicexray", 0, NULL, C_FIELD, "practicexrayradius", 0, "%.0f", "xray wallhack", "Draws living monsters' boxes through walls, up to this far away. 0: the whole map."),
+        ROW2(G_PRACTICE, "Bounce edges", "Bounce edges, within", C_TOGGLE, "practicebounceedges", 0, NULL, C_FIELD, "practicebounceradius", 0, "%.0f", "gravity edge", "Highlights top edges that clear your built-up fall speed when you rise past them, up to this far away. 0: the whole map."),
+        ROW(G_PRACTICE, "Bounce edges", "Shallow approaches", C_TOGGLE, "practicebounceshallow", 0, NULL, "", "For the edge you look at: draws the approaches that slide you up its side."),
+        ROW(G_PRACTICE, "Bounce edges", "Head on", C_TOGGLE, "practicebounceheadon", 0, NULL, "takeoff", "For the edge you look at: draws where a head-on takeoff works."),
         ROW(G_PRACTICE, "Bounce edges", "For speed", C_FIELD, "practicebouncespeed", 0, "%.0f u/s", "velocity", "The horizontal speed the approaches and zones are worked out for."),
         SPECIAL(G_PRACTICE, "Bounce edges", "Looked-at edge", SP_BOUNCEFREEZE, NULL, "freeze", "Freezing keeps showing the edge you look at now."),
-        ROW(G_PRACTICE, "Bounce edges", "Freeze / unfreeze key", C_KEYS, "practicebouncefreeze", 0, NULL, "freeze bind", "Freezes the edge you look at, or lets it follow your view again."),
-        ROW(G_PRACTICE, "Bounce edges", "Last jump", C_TOGGLE, "practicelastjump", 0, NULL, "", "Where the last jump left the ground."),
-        ROW(G_PRACTICE, "Bounce edges", "Last bump", C_TOGGLE, "practicelastbump", 0, NULL, "", "What the last bump did, on the HUD for a few seconds."),
-        ROW(G_PRACTICE, "Stuck spots", "Stuck exits", C_TOGGLE, "practicestuckexits", 0, NULL, "", "While stuck building fall speed: where letting go gets you out."),
-        ROW(G_PRACTICE, "Stuck spots", "Stuck spots", C_TOGGLE, "practicestuckspots", 0, NULL, "", "Spots on the map where players get stuck."),
+        ROW(G_PRACTICE, "Bounce edges", "Freeze bounce edge", C_KEYS, "practicebouncefreeze", 0, NULL, "freeze bind", "Freezes the edge you look at, or lets it follow your view again."),
+        ROW(G_PRACTICE, "Bounce edges", "Last jump", C_TOGGLE, "practicelastjump", 0, NULL, "", "Marks where your last jump left the ground."),
+        ROW(G_PRACTICE, "Bounce edges", "Last bump", C_TOGGLE, "practicelastbump", 0, NULL, "", "Shows what your last bump on an edge did, on the HUD for a few seconds."),
+        ROW(G_PRACTICE, "Stuck spots", "Stuck exits", C_TOGGLE, "practicestuckexits", 0, NULL, "", "While you're wedged in a wall building fall speed: where letting go of the keys throws you, and whether that clips you through the map geometry."),
+        ROW(G_PRACTICE, "Stuck spots", "Stuck spots", C_TOGGLE, "practicestuckspots", 0, NULL, "", "Spots where holding W wedges you in the map geometry, building fall speed in the air; green where letting go clips you through. Found with find on this map, and saved per map."),
         SPECIAL(G_PRACTICE, "Stuck spots", "Stuck spots on this map", SP_STUCKSCAN, NULL, "find scan", "Searches the whole map for stuck spots."),
         ROW(G_PRACTICE, "Save states", "Save state", C_KEYS, "savestate", 0, NULL, "savestate bind", "Saves where you are and how you move."),
         ROW(G_PRACTICE, "Save states", "Load saved state", C_KEYS, "loadstate", 0, NULL, "loadstate bind", "Goes back to the saved state."),
         ROW(G_PRACTICE, "Save states", "Step back", C_KEYS, "loadautostate", 0, NULL, "auto state undo bind", "Goes back to the last auto state."),
-        ROW(G_PRACTICE, "Auto states", "Auto state every", C_FIELD, "autostateinterval", 0, "%.0f ms", "save state savestate", "A state is saved this often; step back loads the last one. 0: never."),
-        ROW(G_PRACTICE, "Auto states", "Auto states kept", C_FIELD, "autostatecount", 0, "%.0f", "save state savestate", "How many auto states step back can go through."),
-        ROW(G_PRACTICE, "Auto states", "Wait after load", C_FIELD, "loadstatedelay", 0, "%.0f ms", "freeze pause savestate", "After loading a state, you stand still this long before it plays on."),
+        ROW(G_PRACTICE, "Save states", "Auto state every", C_FIELD, "autostateinterval", 0, "%.0f ms", "save state savestate", "A state is saved this often; step back loads the last one. 0: never."),
+        ROW(G_PRACTICE, "Save states", "Auto states kept", C_FIELD, "autostatecount", 0, "%.0f", "save state savestate", "How many auto states step back can go through."),
+        ROW(G_PRACTICE, "Save states", "Wait after load", C_FIELD, "loadstatedelay", 0, "%.0f ms", "freeze pause savestate", "After loading a state, you stand still this long before it plays on."),
 
         ROW(G_CONTROLS, "Movement", "Hold keys through respawn", C_TOGGLE, "bufferkeys", 0, NULL, "buffer input", "Movement keys held through a respawn keep moving the new life from its first tick."),
         ROW(G_CONTROLS, "Restart and respawn", "Restart run", C_KEYS, "speedrunreset", 0, NULL, "reset restart bind", "Restarts the run from its first map."),
         ROW(G_CONTROLS, "Restart and respawn", "After standing still for", C_FIELD, "speedrunresetidle", 0, "%.0f ms", "reset idle", "The restart waits until you give no movement or attack input this long; input before that cancels it."),
         ROW(G_CONTROLS, "Restart and respawn", "Instant reset", C_TOGGLE, "speedruninstantreset", 0, NULL, "reset", "Restarts without loading the map again when it can. Off: every reset loads the map."),
-        ROW(G_CONTROLS, "Restart and respawn", "Loading screen for", C_FIELD, "speedrunresetload", 0, "%.0f ms", "reset", "How long an instant reset shows the loading screen; keys pressed meanwhile reach the first tick."),
+        ROW(G_CONTROLS, "Restart and respawn", "Loading screen for", C_FIELD, "speedrunresetload", 0, "%.0f ms", "reset", "A short loading screen on an instant reset, so you can already press keys for the run's start: keys pressed meanwhile are held on its first tick. 0: no loading screen."),
         ROW(G_CONTROLS, "Restart and respawn", "Suicide + respawn", C_KEYS, "speedrunrespawn", 0, NULL, "kill bind", "Suicides and respawns at once."),
         ROW2(G_CONTROLS, "Restart and respawn", "Set team spawn", C_KEYS, "setspawn", 0, NULL, C_BUTTON, "clearspawn", 0, "clear", "spawn point key bind flagrun", "The key saves where you stand as your team's spawn; clear forgets it."),
         ROW(G_CONTROLS, "Save state keys", "Save state", C_KEYS, "savestate", 0, NULL, "savestate bind", "Saves where you are and how you move."),
         ROW(G_CONTROLS, "Save state keys", "Load saved state", C_KEYS, "loadstate", 0, NULL, "loadstate bind", "Goes back to the saved state."),
         ROW(G_CONTROLS, "Save state keys", "Step back", C_KEYS, "loadautostate", 0, NULL, "auto state undo bind", "Goes back to the last auto state."),
         ROW(G_CONTROLS, "Ghost and practice keys", "Show / hide ghosts", C_KEYS, "toggleghosts", 0, NULL, "ghost bind", "Shows or hides your ghost and lobby ghosts together."),
-        ROW(G_CONTROLS, "Ghost and practice keys", "Freeze / unfreeze edge", C_KEYS, "practicebouncefreeze", 0, NULL, "bounce freeze bind", "Freezes the bounce edge you look at, or lets it follow your view again."),
+        ROW(G_CONTROLS, "Ghost and practice keys", "Freeze bounce edge", C_KEYS, "practicebouncefreeze", 0, NULL, "bounce freeze bind", "Freezes the bounce edge you look at, or lets it follow your view again."),
         ROW(G_CONTROLS, "Screen keys", "Settings", C_KEYS, "settings", 0, NULL, "options menu bind", "Opens and closes this screen."),
         ROW(G_CONTROLS, "Screen keys", "Hub view", C_KEYS, "hubview", 0, NULL, "online players bind", "Opens and closes the hub view."),
         ROW(G_CONTROLS, "Screen keys", "Replays", C_KEYS, "replays", 0, NULL, "demo browser bind", "Opens and closes the replays screen."),
@@ -192,6 +192,7 @@ namespace game
         ROW(G_REPLAYS, "Watching", "Seek step", C_STEPS, "replayseekstep", 1, "%.0f s", "demo skip jump arrow", "How far one seek jumps."),
         ROW(G_REPLAYS, "Video render", "Size", C_PILLS, "replayrendersize", 0, "window 720p 1080p 1440p 4K custom", "video resolution export", "The rendered video's size."),
         SPECIAL(G_REPLAYS, "Video render", "Custom size", SP_RENDERCUSTOM, NULL, "video resolution width height", "Width and height of a custom size."),
+        SPECIAL(G_REPLAYS, "Video render", "ffmpeg", SP_FFMPEG, "movieffmpegpath", "video encoder mp4 h264 path", "The ffmpeg that encodes videos as MP4. It is looked for on its own; choose one if it isn't found. Without ffmpeg, videos are AVI files."),
         ROW(G_REPLAYS, "Video render", "FPS", C_PILLVALS, "replayrenderfps", 0, "30 60 120", "video framerate frames", "Frames per second of the video."),
         ROW(G_REPLAYS, "Video render", "Tail after the finish", C_FIELD, "replayrendertail", 0, "%.0f s", "video end", "How long the video goes on after the run ends."),
         ROW(G_REPLAYS, "Video render", "Show inputs", C_TOGGLE, "replayrenderinputs", 0, NULL, "video keys mouse", "The keys and mouse in the video."),
@@ -281,48 +282,51 @@ namespace game
         }
     }
 
-    static bool rowchanged(int r)
+    // what every row held when the screens were opened, for undo
+    static char *opened[NUMROWS][2];
+
+    static bool rowedited(int r)
     {
         const char *names[2] = { rows[r].name1, rows[r].name2 };
         loopi(2)
         {
             ident *id = varident(names[i]);
-            if(!id || !defaults[r][i]) continue;
+            if(!id || !opened[r][i]) continue;
             string cur;
             varstring(id, cur, sizeof(cur));
-            if(strcmp(cur, defaults[r][i])) return true;
+            if(strcmp(cur, opened[r][i])) return true;
         }
         return false;
     }
 
-    static void resetrow(int r)
+    static void undorow(int r)
     {
         const char *names[2] = { rows[r].name1, rows[r].name2 };
         loopi(2)
         {
             ident *id = varident(names[i]);
-            if(id && defaults[r][i]) setvarstring(id, defaults[r][i]);
+            if(id && opened[r][i]) setvarstring(id, opened[r][i]);
         }
     }
 
-    // run from speedbraten.cfg, which runs before the saved config: what every row holds then is its default
-    static void snapshotdefaults()
+    static void snapshot(char *(&to)[NUMROWS][2])
     {
         loopi(NUMROWS)
         {
             const char *names[2] = { rows[i].name1, rows[i].name2 };
             loopj(2)
             {
-                DELETEA(defaults[i][j]);
+                DELETEA(to[i][j]);
                 ident *id = rows[i].type1 == C_KEYS && !j ? NULL : varident(names[j]);
                 if(!id) continue;
                 string s;
                 varstring(id, s, sizeof(s));
-                defaults[i][j] = newstring(s);
+                to[i][j] = newstring(s);
             }
         }
     }
-    COMMANDN(sbsettingsdefaults, snapshotdefaults, "");
+    // run from speedbraten.cfg, which runs before the saved config: what every row holds then is its default
+    ICOMMAND(sbsettingsdefaults, "", (), snapshot(defaults));
 
     static int csint(const char *cmd) { return execute(cmd); }
 
@@ -363,6 +367,7 @@ namespace game
                         return src[0] != '\0';
                     }
                     case SP_RENDERCUSTOM: return getvar("replayrendersize") == 5;
+                    case SP_FFMPEG: return hascommand("movieffmpegfound") && hascommand("ospickfile");
                     case SP_BOUNCEFREEZE: return hascommand("practicebouncefreeze");
                     case SP_STUCKSCAN: return hascommand("practicestuckmapscan");
                     case SP_RACESTART: return varident("racestart") != NULL;
@@ -969,6 +974,8 @@ namespace game
                 {
                     sbui::text("no pictures in backgrounds/ yet", b.x, b.y + pt(10), cs, 0xC4CAD6);
                     if(sbui::button(box(right - pt(90), b.y + pt(4), pt(90), ch), "refresh", cs, 0x2A3142, 0xF2F4F8, 0x3A4459)) pictures = -1;
+                    float ow = sbui::textwidth("open folder", cs) + pt(28);
+                    if(sbui::button(box(right - pt(90) - pt(8) - ow, b.y + pt(4), ow, ch), "open folder", cs, 0x2A3142, 0xF2F4F8, 0x3A4459)) sbui::run("osopenfolder backgrounds");
                     return h;
                 }
                 int pages = (pictures + 7)/8;
@@ -993,6 +1000,8 @@ namespace game
                 }
                 float y = b.y + pt(6) + 2*(th + pt(8)) + (rh - ch)/2;
                 if(sbui::button(box(b.x, y, pt(90), ch), "refresh", cs, 0x2A3142, 0xF2F4F8, 0x3A4459)) pictures = -1;
+                float ow = sbui::textwidth("open folder", cs) + pt(28);
+                if(sbui::button(box(b.x + pt(98), y, ow, ch), "open folder", cs, 0x2A3142, 0xF2F4F8, 0x3A4459)) sbui::run("osopenfolder backgrounds");
                 if(pages > 1)
                 {
                     defformatstring(page, "%d / %d", picturepage + 1, pages);
@@ -1089,6 +1098,60 @@ namespace game
                     sbui::run(sp == SP_BOUNCEFREEZE ? "practicebouncefreeze" : "practicestuckmapscan");
                 return rh;
             }
+            case SP_FFMPEG:
+            {
+                if(!draw) return rh;
+                int state;
+                {
+                    sbui::toastscope t(sbui::TOAST_ERRORS);
+                    state = csint("ospickstate");
+                }
+                string found;
+                if(state == 2)
+                {
+                    string picked, before;
+                    csstr("ospickresult", picked, sizeof(picked));
+                    copystring(before, svar("movieffmpegpath"));
+                    setsvar("movieffmpegpath", picked);
+                    csstr("movieffmpegfound", found, sizeof(found));
+                    if(strcmp(found, picked))
+                    {
+                        setsvar("movieffmpegpath", before);
+                        const char *name = max(strrchr(picked, '/'), strrchr(picked, '\\'));
+                        defformatstring(msg, "%s isn't a working ffmpeg", name ? name + 1 : picked);
+                        sbui::toast(msg, 2);
+                    }
+                }
+                csstr("movieffmpegfound", found, sizeof(found));
+                bool choosing = state == 1;
+                const char *label = choosing ? "choosing.." : "choose..";
+                float bw = sbui::textwidth(label, cs) + pt(28), x = right - bw;
+                if(sbui::button(box(x, cy - ch/2, bw, ch), label, cs, 0x2A3142, 0xF2F4F8, 0x3A4459) && !choosing)
+                {
+                    string dir;
+                    copystring(dir, found);
+                    char *slash = strrchr(dir, '/'), *bslash = strrchr(dir, '\\');
+                    if(bslash > slash) slash = bslash;
+                    if(slash) *slash = '\0'; else dir[0] = '\0';
+                    defformatstring(cmd, "ospickfile [Choose ffmpeg] %s [ffmpeg.exe]", escapestring(dir));
+                    sbui::run(cmd);
+                }
+                if(svar("movieffmpegpath")[0])
+                {
+                    float rw = sbui::textwidth("auto", cs) + pt(28);
+                    x -= rw + pt(8);
+                    if(sbui::button(box(x, cy - ch/2, rw, ch), "auto", cs, 0x2A3142, 0xF2F4F8, 0x3A4459)) setsvar("movieffmpegpath", "");
+                }
+                // the found path, cut from the left to fit
+                float room = x - pt(12) - (b.x + b.w*0.35f);
+                if(found[0] && !strchr(found, '/') && !strchr(found, '\\')) concatstring(found, " (on PATH)");
+                const char *shown = found[0] ? found : "not found";
+                while(*shown && sbui::textwidth(shown, cs) > room) shown++;
+                string text;
+                formatstring(text, "%s%s", shown != found && found[0] ? ".." : "", shown);
+                sbui::text(text, x - pt(12) - sbui::textwidth(text, cs), cy - cs/2, cs, found[0] ? 0xF2F4F8 : 0xE05A7A);
+                return rh;
+            }
             case SP_RENDERCUSTOM:
             {
                 if(!draw) return rh;
@@ -1148,7 +1211,7 @@ namespace game
     {
         const settingrow &row = rows[r];
         float ls = pt(LABELSIZE), cy = b.y + pt(ROWH)/2;
-        bool changed = rowchanged(r);
+        bool changed = rowedited(r);
         box hover(b.x - pt(10), b.y, b.w + pt(20), row.type1 == C_SPECIAL ? b.h : pt(ROWH));
         if(sbui::hovered(hover)) sbui::fill(hover, 0x1B2130, 255, pt(8));
 
@@ -1414,6 +1477,12 @@ namespace game
 
     static void drawsettings(float w, float h)
     {
+        static int openingseen = -1;
+        if(openingseen != sbui::uiopenings())
+        {
+            openingseen = sbui::uiopenings();
+            snapshot(opened);
+        }
         drawcount++;
         bool overmap = !mainmenu;
         sbui::block(picker.open);
@@ -1497,10 +1566,10 @@ namespace game
         else
         {
             sbui::text(groupnames[curgroup], cx, y, pt(32), 0xFFFFFF);
-            loopv(shown) if(rowchanged(shown[i])) changed++;
+            loopv(shown) if(rowedited(shown[i])) changed++;
             if(changed)
             {
-                defformatstring(label, "reset %d changed", changed);
+                defformatstring(label, "undo %d change%s", changed, changed == 1 ? "" : "s");
                 float bw = sbui::textwidth(label, pt(17)) + pt(28);
                 box rb(cx + cw - bw, y + pt(2), bw, pt(32));
                 if(sbui::button(rb, label, pt(17), 0x1B2130, 0xF2F4F8, 0x2A3142)) sbui::openmenu(3, rb.x + rb.w, rb.y + rb.h + pt(4));
@@ -1518,9 +1587,9 @@ namespace game
         // confirmations last, so nothing is drawn over them
         if(changed)
         {
-            defformatstring(confirm, "reset %d setting%s to default", changed, changed == 1 ? "" : "s");
+            defformatstring(confirm, "put back %d setting%s", changed, changed == 1 ? "" : "s");
             const char *items[1] = { confirm };
-            if(sbui::menu(3, items, 1, pt(18)) == 0) loopv(shown) if(rowchanged(shown[i])) resetrow(shown[i]);
+            if(sbui::menu(3, items, 1, pt(18)) == 0) loopv(shown) if(rowedited(shown[i])) undorow(shown[i]);
         }
         if(sbui::menuopen())
         {

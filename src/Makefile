@@ -142,6 +142,7 @@ CLIENT_OBJS= \
 	engine/world.o \
 	engine/worldio.o \
 	engine/sysinfo.o \
+	engine/osdialog.o \
 	engine/huddraw.o \
 	engine/sbui.o \
 	fpsgame/ai.o \
@@ -619,6 +620,9 @@ engine/world.o: engine/model.h
 engine/sysinfo.o: engine/engine.h shared/cube.h shared/tools.h shared/geom.h
 engine/sysinfo.o: shared/ents.h shared/command.h shared/glexts.h
 engine/sysinfo.o: shared/glemu.h shared/iengine.h shared/igame.h
+engine/osdialog.o: engine/engine.h shared/cube.h shared/tools.h shared/geom.h
+engine/osdialog.o: shared/ents.h shared/command.h shared/glexts.h
+engine/osdialog.o: shared/glemu.h shared/iengine.h shared/igame.h
 engine/worldio.o: engine/engine.h shared/cube.h shared/tools.h shared/geom.h
 engine/worldio.o: shared/ents.h shared/command.h shared/glexts.h
 engine/worldio.o: shared/glemu.h shared/iengine.h shared/igame.h
