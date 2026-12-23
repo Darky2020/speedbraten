@@ -99,6 +99,8 @@ namespace game
     // the lobby that was being watched when spectating ended with a map load, to rejoin on its map
     static uint rejoinlobby = 0;
     static uint playalonglobby = 0;
+    static int playalongat = 0;
+    enum { PLAYALONGWAIT = 5000 };
     static bool playalongreload = false; // load the lobby's map even if it is the one being replayed
     // a host map change waiting for the follower's run to end, and when a run last ran
     static bool followpending = false;
@@ -1197,6 +1199,13 @@ namespace game
     static void autolobby()
     {
         if(!autolobbydue || !hubmyname[0] || inputreplayactive() || spectating()) return;
+        // a lobby join on its way (play along) decides the lobby; a refused one is given up on
+        if(playalonglobby)
+        {
+            if(totalmillis - playalongat < PLAYALONGWAIT) return;
+            playalonglobby = 0;
+            playalongreload = false;
+        }
         autolobbydue = false;
         hublobby *l = memberlobby();
         const char *kind = runkind();
@@ -2730,6 +2739,7 @@ namespace game
         hubplayer *p = findplayer(uint(*id));
         if(!p || !p->lobby) { conoutf(CON_ERROR, "that player isn't playing a map"); return; }
         playalonglobby = p->lobby;
+        playalongat = totalmillis;
         // back on one's own map first: the join may be refused
         if(spectating()) { sendstopspectate(); spectatestop(); playalongreload = true; }
         vector<uchar> b;
