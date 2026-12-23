@@ -2,9 +2,9 @@
 #include "embedded_cfgs.h"
 
 namespace game {
-    struct embeddedfile<17254> menus_cfg = {
+    struct embeddedfile<17302> menus_cfg = {
         "data/p1xbraten/menus.cfg.gz",
-        0xe7bfea8f,
+        0x35b079dd,
         {
             #include "../../data/p1xbraten/menus.cfg.gz.xxd"
         }
