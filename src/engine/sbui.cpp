@@ -773,8 +773,8 @@ namespace sbui
             if(!samebox(rp.b, b)) continue;
             float t = clamp((totalmillis - rp.start)/float(RIPPLEMILLIS), 0.0f, 1.0f), e = 1 - (1 - t)*(1 - t)*(1 - t);
             float cx = d.x + (rp.x - b.x)/max(b.w, 1.0f)*d.w, cy = d.y + (rp.y - b.y)/max(b.h, 1.0f)*d.h;
-            float far = max(max(vec2(cx - d.x, cy - d.y).magnitude(), vec2(d.x + d.w - cx, cy - d.y).magnitude()), max(vec2(cx - d.x, d.y + d.h - cy).magnitude(), vec2(d.x + d.w - cx, d.y + d.h - cy).magnitude()));
-            drawrect(d, 0xFFFFFF, int(56*(1 - t)*fadek), radius, ALLCORNERS, 0, NULL, cx, cy, max(far*e, 0.5f));
+            float reach = max(max(vec2(cx - d.x, cy - d.y).magnitude(), vec2(d.x + d.w - cx, cy - d.y).magnitude()), max(vec2(cx - d.x, d.y + d.h - cy).magnitude(), vec2(d.x + d.w - cx, d.y + d.h - cy).magnitude()));
+            drawrect(d, 0xFFFFFF, int(56*(1 - t)*fadek), radius, ALLCORNERS, 0, NULL, cx, cy, max(reach*e, 0.5f));
         }
     }
 

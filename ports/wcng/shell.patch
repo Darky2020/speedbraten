@@ -5516,13 +5516,13 @@
  {
      static string locals; //NEW s -> locals
      char *s = (char*)mod::allocatethreadstorage(0, sizeof(locals), true, locals); //NEW
+     streamlocker sl; //NEW
 +    if(mapversionfiles.length() && mode[0]!='w' && mode[0]!='a' && mode[0]!='d') loopv(mapversionfiles)
 +    {
 +        if(!samefilename(mapversionfiles[i].filename, filename)) continue;
-+        copystring(s, mapversionfiles[i].file);
++        copystring(s, mapversionfiles[i].file, sizeof(locals));
 +        if(fileexists(s, mode)) return s;
 +    }
-     streamlocker sl; //NEW
 +    if(overridedir[0] && mode[0]!='w' && mode[0]!='a')
 +    {
 +        nformatstring(s, sizeof(locals), "%s%s", overridedir, filename);
