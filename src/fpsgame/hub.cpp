@@ -217,6 +217,7 @@ namespace game
     // the legacy demo being watched, and the map to go back to when leaving it ("": disconnect)
     static string legacydemoname = "", legacyreturnmap = "", legacydemoholder = "";
     static int legacyreturnmode = 0;
+    static bool legacyreturnui = false;
     static bool legacydemoon = false, legacydemostarted = false; // started: the demo's map has loaded
 
     static bool legacydemoactive()
@@ -240,6 +241,8 @@ namespace game
         if(legacyreturnmap[0]) changemap(legacyreturnmap, legacyreturnmode);
         else execute("disconnect");
         hubspectateresume(spectated);
+        if(legacyreturnui) sbui::returntoscreens();
+        legacyreturnui = false;
     }
 
     // whether a demo player's name is the record holder's: the same ignoring case, else one that
@@ -308,6 +311,7 @@ namespace game
             spectatepause();
             copystring(legacyreturnmap, connected && !m_demo ? getclientmap() : "");
             legacyreturnmode = gamemode;
+            legacyreturnui = sbui::claimreturn();
         }
         copystring(legacydemoholder, viewboard.legacyname);
         copystring(legacydemoname, file + strlen("demo/"));
