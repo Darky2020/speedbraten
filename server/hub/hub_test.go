@@ -1212,6 +1212,59 @@ func TestBoardRequest(t *testing.T) {
 
 // A board's legacy record comes after its rows, also on a board without witnessed runs, with
 // the legacy files the hub has for it.
+// Board requests sent while another is being answered are answered after it: the map browser's
+// summary right after connecting must not swallow a map page's board.
+func TestBoardRequestsQueue(t *testing.T) {
+	f := newFixture(t)
+	dir := t.TempDir()
+	wpath := filepath.Join(dir, "witness.db")
+	w, err := sqlite.Create(wpath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	for _, q := range []string{
+		"CREATE TABLE sessions(id INTEGER PRIMARY KEY, installkey TEXT, installpub TEXT)",
+		"CREATE TABLE runs(id INTEGER PRIMARY KEY, installkey TEXT, map TEXT, player TEXT, runkind TEXT, mode INTEGER, runtimems INTEGER, verdict TEXT, judged INTEGER)",
+	} {
+		if _, err := w.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, m := range []string{"forge", "bklyn", "tempest"} {
+		w.Exec("INSERT INTO runs(installkey, map, player, runkind, mode, runtimems, verdict, judged) VALUES('kb', ?, 'bob', 'flagrun', 17, 9000, 'valid', 1)", m)
+	}
+	store, err := board.Open(wpath, "", filepath.Join(dir, "site.db"), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	f.h.SetBoards(store)
+
+	a := f.connect(newKey(), "1.1.1.1", "alice")
+	a.send(MsgBoardSummary, nil)
+	for _, m := range []string{"forge", "bklyn", "tempest"} {
+		var q writer
+		q.str(m)
+		q.s(17)
+		q.str("flagrun")
+		a.send(MsgBoard, q.b)
+	}
+	a.expect(MsgBoardSummaryData)
+	// the newest board asked for while busy is the one answered
+	got := []string{}
+	for {
+		m, ok := a.next(MsgBoardRows, 500*time.Millisecond)
+		if !ok {
+			break
+		}
+		got = append(got, m.r.str(64))
+	}
+	if len(got) == 0 || got[len(got)-1] != "tempest" {
+		t.Fatalf("boards answered %v, want the last to be tempest", got)
+	}
+}
+
 func TestBoardLegacy(t *testing.T) {
 	f := newFixture(t)
 	dir := t.TempDir()

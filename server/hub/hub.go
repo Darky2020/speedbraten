@@ -111,7 +111,7 @@ type player struct {
 	spec       *spectate
 	view       *liveView
 	stat       runStat
-	boardBusy  bool // a BOARD request is being answered
+	boardBusy  bool // a BOARD or BOARDSUMMARY request is being answered
 	replayBusy bool // a REPLAY request is being answered
 	mapBusy    bool // a GETMAP request is being answered
 	sharedBusy bool // a SHAREDGET request is being answered
@@ -120,6 +120,10 @@ type player struct {
 	out        chan []byte
 	closed     bool
 	fed        bool // the feed was told this connection's player joined
+
+	// asked while boardBusy, answered next: the newest BOARD request, and whether a BOARDSUMMARY one
+	boardNext   *board.Key
+	summaryNext bool
 }
 
 type lobby struct {

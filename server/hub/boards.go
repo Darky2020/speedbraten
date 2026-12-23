@@ -18,7 +18,8 @@ func (h *Hub) SetBoards(s *board.Store) {
 }
 
 // boardRequest answers off the hub's lock, since building the boards reads the witness's
-// database; one request per player at a time. Called with h.mu held.
+// database; one BOARD or BOARDSUMMARY request per player at a time, the others answered after it.
+// Called with h.mu held.
 func (h *Hub) boardRequest(p *player, r *reader) error {
 	k := board.Key{Map: r.str(64)}
 	mode, kind := r.s(), r.str(16)
@@ -27,12 +28,19 @@ func (h *Hub) boardRequest(p *player, r *reader) error {
 	}
 	k.Mode, k.Kind = int(mode), kind
 	if p.boardBusy {
+		p.boardNext = &k
 		return nil
 	}
+	h.answerBoard(p, k)
+	return nil
+}
+
+// answerBoard sends a board. Called with h.mu held and p not boardBusy.
+func (h *Hub) answerBoard(p *player, k board.Key) {
 	store := h.boards
 	if store == nil {
 		h.send(p, MsgBoardRows, boardMsg(k, nil, 0, 0, nil, 0))
-		return nil
+		return
 	}
 	p.boardBusy = true
 	key := p.key
@@ -65,26 +73,51 @@ func (h *Hub) boardRequest(p *player, r *reader) error {
 		}
 		msg := boardMsg(k, rows, rank, ms, legacy, files)
 		h.mu.Lock()
-		p.boardBusy = false
+		defer h.mu.Unlock()
 		if !p.closed {
 			h.send(p, MsgBoardRows, msg)
 		}
-		h.mu.Unlock()
+		h.boardDone(p)
 	}()
-	return nil
 }
 
-// files: the legacy record's files (legacyFiles)
+// boardDone ends a board answer and starts the one asked for meanwhile. Called with h.mu held.
+func (h *Hub) boardDone(p *player) {
+	p.boardBusy = false
+	if p.closed {
+		p.boardNext, p.summaryNext = nil, false
+		return
+	}
+	if p.summaryNext {
+		p.summaryNext = false
+		h.answerSummary(p)
+	} else if k := p.boardNext; k != nil {
+		p.boardNext = nil
+		h.answerBoard(p, *k)
+	}
+}
+
 // boardSummaryRequest sends a line per board for the map browser's filters: its record, the asking
 // player's rank and its legacy record, boards with only a legacy record included. Read off the
-// hub's lock, sharing the BOARD requests' one-at-a-time limit. Called with h.mu held.
+// hub's lock like BOARD requests. Called with h.mu held.
 func (h *Hub) boardSummaryRequest(p *player, r *reader) error {
 	if err := r.done(); err != nil {
 		return err
 	}
-	store := h.boards
-	if store == nil || p.boardBusy {
+	if p.boardBusy {
+		p.summaryNext = true
 		return nil
+	}
+	h.answerSummary(p)
+	return nil
+}
+
+// answerSummary: see boardSummaryRequest. Called with h.mu held and p not boardBusy.
+func (h *Hub) answerSummary(p *player) {
+	store := h.boards
+	if store == nil {
+		h.boardDone(p)
+		return
 	}
 	p.boardBusy = true
 	key := p.key
@@ -92,12 +125,11 @@ func (h *Hub) boardSummaryRequest(p *player, r *reader) error {
 		msg := boardSummaryMsg(store, store.InstallOfPub(key), h.cfg.Logf)
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		p.boardBusy = false
 		if !p.closed {
 			h.send(p, MsgBoardSummaryData, msg)
 		}
+		h.boardDone(p)
 	}()
-	return nil
 }
 
 type boardSummary struct {
