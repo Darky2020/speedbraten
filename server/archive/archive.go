@@ -1,7 +1,7 @@
 // Package archive keeps a git clone holding the best replays of the boards, and pushes it. The top
 // runs of each flagrun, race and campaign board whose replays are public are files under
 // <kind>/<map>/<mode>/ (race boards, which hold every mode: <kind>/<map>/); a run that drops out of
-// the top is deleted, and README.md lists them all.
+// the top is deleted. Nothing else in the clone is touched.
 package archive
 
 import (
@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
 	"os/exec"
 	pathpkg "path"
@@ -127,9 +126,6 @@ func (a *Archive) Sync(src Source) (string, error) {
 		added = append(added, f)
 	}
 	removeEmptyDirs(a.Dir)
-	if err := os.WriteFile(filepath.Join(a.Dir, "README.md"), readme(want, a.Top), 0644); err != nil {
-		return "", err
-	}
 
 	if _, err := a.git("add", "-A"); err != nil {
 		return "", err
@@ -335,10 +331,8 @@ func message(want map[string]file, have map[string]bool, added []file, removed [
 		subject, lines = lines[0], lines[1:]
 	case len(lines) > 1:
 		subject = fmt.Sprintf("%d runs left the top", len(lines))
-	case len(added) > 0 || len(removed) > 0:
-		return "rename replay files"
 	default:
-		return "update the README"
+		return "rename replay files"
 	}
 	return subject + "\n\n" + strings.Join(lines, "\n")
 }
@@ -348,53 +342,4 @@ func plural(n int) string {
 		return ""
 	}
 	return "s"
-}
-
-func link(path string) string {
-	parts := strings.Split(path, "/")
-	for i, p := range parts {
-		parts[i] = url.PathEscape(p)
-	}
-	return strings.Join(parts, "/")
-}
-
-func cell(s string) string { return strings.NewReplacer("|", `\|`, "`", "'", "\n", " ").Replace(s) }
-
-func readme(want map[string]file, top int) []byte {
-	byBoard := map[board.Key][]file{}
-	var keys []board.Key
-	for _, f := range want {
-		if _, ok := byBoard[f.key]; !ok {
-			keys = append(keys, f.key)
-		}
-		byBoard[f.key] = append(byBoard[f.key], f)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		a, b := keys[i], keys[j]
-		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
-		}
-		if a.Map != b.Map {
-			return a.Map < b.Map
-		}
-		return a.Mode < b.Mode
-	})
-	var w bytes.Buffer
-	fmt.Fprintf(&w, "# speedbraten records\n\nThe best %d replays of every [speedbraten](https://github.com/Darky2020/speedbraten) board, ", top)
-	fmt.Fprintf(&w, "verified by its witness server and kept up to date by its hub. A replay appears once it is public.\n")
-	kind := ""
-	for _, k := range keys {
-		if k.Kind != kind {
-			kind = k.Kind
-			fmt.Fprintf(&w, "\n## %s\n", kind)
-		}
-		fs := byBoard[k]
-		sort.Slice(fs, func(i, j int) bool { return fs[i].entry.Rank < fs[j].entry.Rank })
-		fmt.Fprintf(&w, "\n### %s\n\n| # | time | player | date | replay |\n|---|---|---|---|---|\n", cell(label(k)))
-		for _, f := range fs {
-			fmt.Fprintf(&w, "| %d | %s | %s | %s | [%s](%s) |\n", f.entry.Rank, board.Time(f.entry.MS), cell(f.entry.Name),
-				f.entry.When.UTC().Format("2006-01-02"), cell(filepath.Base(f.path)), link(f.path))
-		}
-	}
-	return w.Bytes()
 }

@@ -54,7 +54,9 @@ func setup(t *testing.T) (*Archive, string, *fakeSource) {
 	clone := filepath.Join(root, "clone")
 	run(t, root, "init", "-q", "--bare", "-b", "main", remote)
 	run(t, root, "clone", "-q", remote, clone)
-	run(t, clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "start")
+	os.WriteFile(filepath.Join(clone, "README.md"), []byte("the repository's own README\n"), 0644)
+	run(t, clone, "add", "README.md")
+	run(t, clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "start")
 	run(t, clone, "push", "-q", "origin", "HEAD")
 	src := &fakeSource{files: map[int64]string{}, locks: map[int64]time.Time{}}
 	for id := int64(1); id <= 9; id++ {
@@ -144,14 +146,8 @@ func TestSyncKeepsTopRunsPushedAndInStep(t *testing.T) {
 	if strings.Contains(got, "run3.sbr") {
 		t.Errorf("the run pushed out of the top 3 is still there: %s", got)
 	}
-	readme, _ := os.ReadFile(filepath.Join(a.Dir, "README.md"))
-	for _, h := range []string{"### DOKO-RACE-2 — race (ffa and coop edit)", "### An Army Of One — campaign"} {
-		if !strings.Contains(string(readme), h) {
-			t.Errorf("README has no %q", h)
-		}
-	}
-	if !strings.Contains(string(readme), "### forge — flagrun, effic ctf") || !strings.Contains(string(readme), "| 1 | 0:10.000 | p6 |") {
-		t.Errorf("README:\n%s", readme)
+	if readme := run(t, remote, "show", "main:README.md"); readme != "the repository's own README\n" {
+		t.Errorf("README changed: %q", readme)
 	}
 }
 
@@ -202,10 +198,6 @@ func TestNamesInAnyScriptStayInFileNames(t *testing.T) {
 	want := "campaign/mpsp6a/SP/1_0-10-000__Ur_Ňєkø-=DK=-!s]_run4.sbr"
 	if got := strings.Join(files(t, remote), " "); !strings.Contains(got, want) {
 		t.Fatalf("pushed %s, want %s", got, want)
-	}
-	readme, _ := os.ReadFile(filepath.Join(a.Dir, "README.md"))
-	if !strings.Contains(string(readme), "(campaign/mpsp6a/SP/1_0-10-000__Ur_%C5%87") {
-		t.Errorf("README link not escaped:\n%s", readme)
 	}
 }
 
