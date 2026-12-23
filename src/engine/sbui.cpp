@@ -742,7 +742,9 @@ namespace sbui
         if(clips.empty()) { glDisable(GL_SCISSOR_TEST); return; }
         const box &c = clips.last();
         glEnable(GL_SCISSOR_TEST);
-        glScissor(int(c.x), int(scrh - c.y - c.h), max(int(c.w), 0), max(int(c.h), 0));
+        // rounded like drawrect's snapped boxes, so a control flush with the clip keeps its edge pixels
+        int x0 = int(floorf(c.x + 0.5f)), y0 = int(floorf(c.y + 0.5f)), x1 = int(floorf(c.x + c.w + 0.5f)), y1 = int(floorf(c.y + c.h + 0.5f));
+        glScissor(x0, scrh - y1, max(x1 - x0, 0), max(y1 - y0, 0));
     }
 
     void beginclip(const box &b)
