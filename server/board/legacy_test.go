@@ -129,3 +129,26 @@ func TestLegacyLagrunMigration(t *testing.T) {
 		t.Fatalf("%+v %v", l, err)
 	}
 }
+
+// A race board is one board for ffa and coop edit, so its legacy record is the map's fastest race
+// legacy record in any mode; flagrun boards stay one per mode.
+func TestRaceLegacyAnyMode(t *testing.T) {
+	s := newFixture(t).open()
+	for _, l := range []Legacy{
+		{Key: Key{Map: "doko-race-2", Kind: "race", Mode: 1}, Player: "Coop", MS: 30000, Source: "x"},
+		{Key: Key{Map: "doko-race-2", Kind: "race", Mode: 0}, Player: "Ffa", MS: 31000, Source: "x"},
+		{Key: Key{Map: "forge", Kind: "flagrun", Mode: 17}, Player: "Dino", MS: 5912, Source: "x"},
+	} {
+		if err := s.SetLegacy(l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, mode := range []int{0, 1} {
+		if l, err := s.LegacyRecord(Key{Map: "doko-race-2", Kind: "race", Mode: mode}); err != nil || l == nil || l.Player != "Coop" {
+			t.Errorf("race mode %d: %+v %v", mode, l, err)
+		}
+	}
+	if l, err := s.LegacyRecord(Key{Map: "forge", Kind: "flagrun", Mode: 12}); l != nil || err != nil {
+		t.Errorf("flagrun in another mode: %+v %v", l, err)
+	}
+}

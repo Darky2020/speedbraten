@@ -22,6 +22,15 @@ type Key struct {
 	Mode int
 }
 
+// Normal is the key of the board a run under k goes on: race rules play the same in ffa and
+// coop edit, so every race board is keyed as mode 0.
+func (k Key) Normal() Key {
+	if k.Kind == "race" {
+		k.Mode = 0
+	}
+	return k
+}
+
 // Entry is one install's place on a board.
 type Entry struct {
 	Rank    int
@@ -200,10 +209,7 @@ func (s *Store) load() error {
 	var runs []validRun
 	for _, r := range rows {
 		v := validRun{key: Key{Map: r[2], Kind: r[3], Mode: int(atoi(r[4]))}, run: atoi(r[0]), install: canon(r[1]), ms: atoi(r[5]), when: atoi(r[6])}
-		// race rules play the same in ffa and coop edit: one race board per map, as mode 0
-		if v.key.Kind == "race" {
-			v.key.Mode = 0
-		}
+		v.key = v.key.Normal()
 		if removed[v.run] || banned[v.install] || v.key.Kind == "flagrun" && !IsFlagrunMap(v.key.Map) {
 			continue
 		}
@@ -350,9 +356,7 @@ func (s *Store) Boards() ([]*Board, error) {
 
 // Board is one board, or nil when it has no entries. A race board is the same for every mode.
 func (s *Store) Board(k Key) (*Board, error) {
-	if k.Kind == "race" {
-		k.Mode = 0
-	}
+	k = k.Normal()
 	var b *Board
 	err := s.locked(func() { b = s.boards[k] })
 	return b, err

@@ -40,9 +40,10 @@ func legacyOf(r []string) Legacy {
 	return Legacy{Key: Key{Map: r[0], Kind: r[1], Mode: mode}, Player: r[3], MS: atoi(r[4]), Source: r[5], Date: r[6], Link: r[7], Lagrun: r[8] == "1"}
 }
 
-// LegacyRecord is the board's legacy record, nil when it has none.
+// LegacyRecord is the board's legacy record, nil when it has none. A race board's is the
+// fastest of the map's race legacy records in any mode.
 func (s *Store) LegacyRecord(k Key) (*Legacy, error) {
-	rows, err := s.site.Query("SELECT "+legacyColumns+" FROM legacy WHERE map = ? AND kind = ? AND mode = ?", k.Map, k.Kind, k.Mode)
+	rows, err := s.site.Query("SELECT "+legacyColumns+" FROM legacy WHERE map = ? AND kind = ? AND (kind = 'race' OR mode = ?) ORDER BY ms LIMIT 1", k.Map, k.Kind, k.Mode)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}

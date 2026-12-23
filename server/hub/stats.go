@@ -1,6 +1,10 @@
 package hub
 
-import "strconv"
+import (
+	"strconv"
+
+	"speedbraten/server/board"
+)
 
 // Lobby scoreboard: each member's run timer as its client reports it (RUNTIME), its best finish
 // in the lobby so far and its witnessed PB on the lobby's map, sent to the lobby as LOBBYSTAT.
@@ -57,7 +61,7 @@ func (h *Hub) lookupPB(key string, l *lobby) uint64 {
 	if h.wdb == nil || l.mapname == "" {
 		return 0
 	}
-	rows, err := h.wdb.Query("SELECT IFNULL(MIN(runtimems), -1) FROM bests WHERE map = ? AND runkind = ? AND mode = ? AND installkey IN (SELECT installkey FROM sessions WHERE installpub = ?)", l.mapname, l.kind, l.mode, key)
+	rows, err := h.wdb.Query("SELECT IFNULL(MIN(runtimems), -1) FROM bests WHERE map = ? AND runkind = ? AND (runkind = 'race' OR mode = ?) AND installkey IN (SELECT installkey FROM sessions WHERE installpub = ?)", l.mapname, l.kind, l.mode, key)
 	if err != nil {
 		h.cfg.Logf("pb lookup: %v", err)
 		return 0
@@ -88,13 +92,18 @@ func (h *Hub) runTime(p *player, r *reader) error {
 // finished keeps a finish on the lobby's map as the member's lobby best when it beats it.
 func (h *Hub) finished(p *player, mapname string, mode int64, kind string, ms uint64) {
 	l := p.lobby
-	if l == nil || p.watching || mapname != l.mapname || mode != l.mode || kind != l.kind {
+	if l == nil || p.watching || !l.sameBoard(mapname, kind, mode) {
 		return
 	}
 	if p.stat.best == 0 || ms+1 < p.stat.best {
 		p.stat.best = ms + 1
 		h.sendStat(p)
 	}
+}
+
+// sameBoard tells whether a run on that map, kind and mode goes on the lobby's board.
+func (l *lobby) sameBoard(mapname, kind string, mode int64) bool {
+	return board.Key{Map: mapname, Kind: kind, Mode: int(mode)}.Normal() == board.Key{Map: l.mapname, Kind: l.kind, Mode: int(l.mode)}.Normal()
 }
 
 // newPB updates the PB of the player with that install key when it is for its lobby's map.
@@ -104,7 +113,7 @@ func (h *Hub) newPB(key, mapname, kind string, mode int64, ms uint64) {
 		return
 	}
 	l := p.lobby
-	if mapname != l.mapname || mode != l.mode || kind != l.kind {
+	if !l.sameBoard(mapname, kind, mode) {
 		return
 	}
 	if p.stat.pb == 0 || ms+1 < p.stat.pb {

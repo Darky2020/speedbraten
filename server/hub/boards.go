@@ -128,12 +128,15 @@ func boardSummaryMsg(store *board.Store, mine string, logf func(string, ...any))
 		logf("board summary: %v", err)
 	}
 	for _, l := range legacy {
-		s := sums[l.Key]
+		k := l.Key.Normal()
+		s := sums[k]
 		if s == nil {
 			s = &boardSummary{}
-			sums[l.Key] = s
+			sums[k] = s
 		}
-		s.legacyMS = l.MS
+		if s.legacyMS == 0 || l.MS < s.legacyMS {
+			s.legacyMS = l.MS
+		}
 	}
 	var w writer
 	w.u(uint64(len(sums)))

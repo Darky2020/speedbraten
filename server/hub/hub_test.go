@@ -1719,3 +1719,64 @@ func TestSpectateChain(t *testing.T) {
 		t.Fatal("a spectating cycle")
 	}
 }
+
+// A coop edit race lobby counts the member's ffa race PB and ffa race finishes: both modes share
+// one race board.
+func TestLobbyStatsRaceModes(t *testing.T) {
+	f := newFixture(t)
+	wdb := filepath.Join(t.TempDir(), "witness.db")
+	w, err := sqlite.Create(wdb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	for _, q := range []string{
+		"CREATE TABLE events(id INTEGER PRIMARY KEY, run INTEGER UNIQUE, installpub TEXT, player TEXT, map TEXT, runkind TEXT, mode INTEGER, runtimems INTEGER, record INTEGER, previous INTEGER, created INTEGER)",
+		"CREATE TABLE sessions(id INTEGER PRIMARY KEY, installkey TEXT, installpub TEXT)",
+		"CREATE TABLE bests(map TEXT, runkind TEXT, mode INTEGER, installkey TEXT, runtimems INTEGER, run INTEGER, achieved INTEGER)",
+		"INSERT INTO bests VALUES('doko-race-2', 'race', 0, 'ik', 30000, 1, 0)",
+	} {
+		if _, err := w.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ka := newKey()
+	pub := hex.EncodeToString(ka.Public)
+	if _, err := w.Exec("INSERT INTO sessions(installkey, installpub) VALUES('ik', ?)", pub); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.h.OpenResults(wdb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Close()
+	res.Poll()
+
+	a := f.connect(ka, "1.1.1.1", "alice")
+	var cw writer
+	cw.str("doko-race-2")
+	cw.s(1)
+	cw.str("race")
+	a.send(MsgLobbyCreate, cw.b)
+	if s := a.expectStat(a.id); s.pb != 30001 {
+		t.Fatalf("coop lobby didn't see the ffa PB: %+v", s)
+	}
+	var fw writer
+	fw.str("doko-race-2")
+	fw.s(0)
+	fw.str("race")
+	fw.u(29000)
+	a.send(MsgFinish, fw.b)
+	if s := a.expectStat(a.id); s.best != 29001 {
+		t.Fatalf("an ffa finish didn't count in the coop lobby: %+v", s)
+	}
+	if _, err := w.Exec("INSERT INTO events(run, installpub, player, map, runkind, mode, runtimems, record, previous, created) VALUES(9, ?, 'alice', 'doko-race-2', 'race', 0, 29000, 0, 30000, 0)", pub); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := res.Poll(); n != 1 || err != nil {
+		t.Fatalf("poll %d %v", n, err)
+	}
+	if s := a.expectStat(a.id); s.pb != 29001 {
+		t.Fatalf("an ffa PB didn't count in the coop lobby: %+v", s)
+	}
+}
