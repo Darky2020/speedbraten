@@ -54,7 +54,7 @@ namespace game
     void snaprespawn(snapio &s) { s.i(respawnlife); }
     void resetrespawn(snapio &s) { respawnlife = -1; }
 
-    static bool customspawnactive() { customspawn *c = teamspawn(); return c && c->valid && m_ctf && server::flagrunactive(); }
+    static bool customspawnactive() { customspawn *c = teamspawn(); return c && c->valid && m_ctf && flagrunrules(); }
 
     static int nthplayerstart(int n)
     {
@@ -106,8 +106,9 @@ namespace game
             d->resetinterp();
             return true;
         }
-        if(racestart >= 0 && server::racerulesactive()) forceent = nthplayerstart(racestart);
-        else if(flagrunspawn && m_ctf && server::flagrunactive()) forceent = nearestflagstart();
+        // the local server keeps its rules while the player is on a remote one
+        if(racestart >= 0 && racerules()) forceent = nthplayerstart(racestart);
+        else if(flagrunspawn && m_ctf && flagrunrules()) forceent = nearestflagstart();
         return false;
     }
 
@@ -195,7 +196,7 @@ namespace game
 
     void checkarmedspawn()
     {
-        if(!standing() || player1->o.dist(armpos) >= STILLDIST || !m_ctf || !server::flagrunactive() || inputreplayactive())
+        if(!standing() || player1->o.dist(armpos) >= STILLDIST || !m_ctf || !flagrunrules() || inputreplayactive())
         {
             armedat = -1;
             conoutf(CON_ERROR, "spawn not set: you moved");

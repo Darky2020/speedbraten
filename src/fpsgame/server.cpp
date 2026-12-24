@@ -573,10 +573,9 @@ namespace server
         return sec*1000;
     }
 
-    // race rules: every item is there from the start
-    bool delayspawn(int type)
+    // items that come only after a while into the game, without race rules
+    bool itemdelayed(int type)
     {
-        if(raceruleson) return false;
         switch(type)
         {
             case I_GREENARMOUR:
@@ -589,6 +588,9 @@ namespace server
                 return false;
         }
     }
+
+    // race rules: every item is there from the start
+    bool delayspawn(int type) { return !raceruleson && itemdelayed(type); }
  
     bool pickup(int i, int sender)         // server side item pickup, acknowledge first client that gets it
     {

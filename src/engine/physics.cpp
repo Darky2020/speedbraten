@@ -1707,6 +1707,8 @@ vec lastjumpat(0, 0, 0);
 float lastjumpspeed = 0;
 int lastjumpmillis = -1;
 
+namespace game { extern bool practiceautojumpon(); }
+
 void modifyvelocity(physent *pl, bool local, bool water, bool floating, int curtime)
 {
     bool allowmove = game::allowmove(pl);
@@ -1723,7 +1725,8 @@ void modifyvelocity(physent *pl, bool local, bool water, bool floating, int curt
         if(water && !pl->inwater) pl->vel.div(8);
         if(pl->jumping && allowmove)
         {
-            pl->jumping = false;
+            // auto jump: the held key stays down and jumps again on the first frame it can
+            if(pl != player || !game::practiceautojumpon()) pl->jumping = false;
 
             if(pl == player && pl->physstate == PHYS_STEP_UP && lastbump.kind == BUMP_STEP && lastmillis - lastbump.millis <= 2*PHYSFRAMETIME)
             {

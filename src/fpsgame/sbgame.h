@@ -113,6 +113,12 @@ extern void resetmorelatesettings(snapio &s);
 extern bool pickcustomspawn(fpsent *d, int &forceent);
 // the player holds a practice loadout given since their last spawn
 extern bool practicegivenheld();
+extern bool practiceautojumpon();
+extern bool practiceboostforwardon(int gun); // hitscan guns only
+// a rocket or grenade of the player's in flight: a rocket flies straight to `to`; a grenade's
+// simulated position (not the drawn one), velocity, physics state and remaining lifetime
+struct ownshot { int gun; vec o, vel, to; int physstate, lifetime; };
+extern void ownshots(vector<ownshot> &out);
 extern void spawnmapstart(const char *map);
 extern void respawn();
 extern void spawntick();
@@ -172,6 +178,7 @@ extern bool onlinelifemapchange(const char *name, int mode, bool items);
 extern bool onlinelifedied(fpsent *victim, fpsent *actor, int frags);
 extern bool onlinelifesentmap(const char *file, const char *name);
 extern const char *onlinelifeserver();
+extern bool onraceserver(); // on a hub-listed race server (coop edit)
 extern void onlinelifeoffrecord(const char *why);
 extern void onlinelifeteleport(fpsent *d, int tp, int td);
 extern void onlinelifejumppad(fpsent *d, int jp);

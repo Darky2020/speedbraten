@@ -1286,6 +1286,7 @@ namespace server
     extern int msgsizelookup(int msg);
     extern bool serveroption(const char *arg);
     extern bool delayspawn(int type);
+    extern bool itemdelayed(int type);
     struct ban
     {
         int time, expire;

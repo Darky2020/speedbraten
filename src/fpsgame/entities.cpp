@@ -176,7 +176,7 @@ namespace entities
         e->clearnopickup();
         if(!d) return;
         // a race item comes back at once, but not for the player still standing on it
-        if(d == player1 && server::racerulesactive()) e->flags |= EF_HELD;
+        if(d == player1 && racerules()) e->flags |= EF_HELD;
         itemstat &is = itemstats[type-I_SHELLS];
         fpsent *h = followingplayer(player1);
         if(d!=h || isthirdperson())
@@ -399,7 +399,8 @@ namespace entities
             extentity *e = ents[i];
             if(e->type>=I_SHELLS && e->type<=I_QUAD && (!m_noammo || e->type<I_SHELLS || e->type>I_CARTRIDGES))
             {
-                e->setspawned(force || m_sp || !server::delayspawn(e->type));
+                // racerules: the local server keeps its race rules while the player is on a remote one
+                e->setspawned(force || m_sp || racerules() || !server::itemdelayed(e->type));
                 e->clearnopickup();
             }
         }

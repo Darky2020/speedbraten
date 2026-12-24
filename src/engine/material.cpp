@@ -467,7 +467,7 @@ VAR(practicevisualizers, 0, 0, 1);
 VARP(practiceclip, 0, 1, 1);
 VARP(practicenoclip, 0, 1, 1);
 VARP(practicedeath, 0, 1, 1);
-VARP(practicegameclip, 0, 1, 1);
+VARP(practicegameclip, 0, 0, 1);
 
 // a practice visualizer outside edit mode: materials that change how players move, die or take flags
 static inline bool triggermat(const materialsurface &m)

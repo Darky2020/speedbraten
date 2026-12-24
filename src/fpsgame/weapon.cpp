@@ -346,6 +346,21 @@ namespace game
         p.id = local ? lastmillis : id;
     }
 
+    void ownshots(vector<ownshot> &out)
+    {
+        loopv(projs) if(projs[i].owner == player1 && projs[i].gun == GUN_RL)
+        {
+            ownshot &s = out.add();
+            s.gun = GUN_RL; s.o = projs[i].o; s.to = projs[i].to; s.vel = vec(0, 0, 0); s.physstate = 0; s.lifetime = 0;
+        }
+        loopv(bouncers) if(bouncers[i]->owner == player1 && bouncers[i]->bouncetype == BNC_GRENADE)
+        {
+            bouncer &b = *bouncers[i];
+            ownshot &s = out.add();
+            s.gun = GUN_GL; s.o = b.newpos; s.to = b.newpos; s.vel = b.vel; s.physstate = b.physstate; s.lifetime = b.lifetime;
+        }
+    }
+
     void removeprojectiles(fpsent *owner)
     {
         // can't use loopv here due to strange GCC optimizer bug
@@ -850,6 +865,7 @@ namespace game
         vec from = d->o, to = targ, dir = vec(to).sub(from).safenormalize();
         float dist = to.dist(from);
         vec kickback = vec(dir).mul(guns[d->gunselect].kickamount*-2.5f);
+        if(d == player1 && practiceboostforwardon(d->gunselect)) kickback.neg();
         d->vel.add(kickback);
         float shorten = 0;
         if(guns[d->gunselect].range && dist > guns[d->gunselect].range)

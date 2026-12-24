@@ -59,11 +59,12 @@ namespace game
     static bool savinglife = false;
 
     // settings and aids recorded when they were on at any tick the saved run kept
-    static const char * const featurenames[] = { "ghost", "ghostdiff", "speedometer", "splithud", "splitshowzones", "runtimer", "thirdperson", "fullbright", "wireframe", "outline", "practicevisualizers", "slowmosp", "customspawn", "racestart", "gamespeed", "paused", "loadout", "invincible" };
-    enum { NUMFEATURES = sizeof(featurenames)/sizeof(featurenames[0]), FEATUREVARS = NUMFEATURES - 6 };
+    static const char * const featurenames[] = { "ghost", "ghostdiff", "speedometer", "splithud", "splitshowzones", "runtimer", "thirdperson", "fullbright", "wireframe", "outline", "practicevisualizers", "slowmosp", "customspawn", "racestart", "gamespeed", "paused", "loadout", "invincible", "autojump", "boostforward" };
+    enum { NUMFEATURES = sizeof(featurenames)/sizeof(featurenames[0]), FEATUREVARS = NUMFEATURES - 8 };
     enum { F_PRACTICE = 1<<(FEATUREVARS-2), F_SLOWMOSP = 1<<(FEATUREVARS-1), F_CUSTOMSPAWN = 1<<FEATUREVARS, F_RACESTART = 1<<(FEATUREVARS+1), F_GAMESPEED = 1<<(FEATUREVARS+2), F_PAUSED = 1<<(FEATUREVARS+3),
-           F_LOADOUT = 1<<(FEATUREVARS+4), F_INVINCIBLE = 1<<(FEATUREVARS+5) };
-    enum { ASSISTS = F_GAMESPEED | F_PAUSED | F_SLOWMOSP | F_PRACTICE | F_LOADOUT | F_INVINCIBLE };
+           F_LOADOUT = 1<<(FEATUREVARS+4), F_INVINCIBLE = 1<<(FEATUREVARS+5),
+           F_AUTOJUMP = 1<<(FEATUREVARS+6), F_BOOSTFORWARD = 1<<(FEATUREVARS+7) };
+    enum { ASSISTS = F_GAMESPEED | F_PAUSED | F_SLOWMOSP | F_PRACTICE | F_LOADOUT | F_INVINCIBLE | F_AUTOJUMP | F_BOOSTFORWARD };
     extern int fixedgameseed;
     static bool lastfocus = true, lastminimized = false;
 
@@ -126,6 +127,9 @@ namespace game
         extern int practiceinvincible;
         if(practicegivenheld()) features |= F_LOADOUT;
         if(practiceinvincible && !isconnected(false, false)) features |= F_INVINCIBLE;
+        if(practiceautojumpon()) features |= F_AUTOJUMP;
+        extern int practiceboostforward;
+        if(practiceboostforward && !isconnected(false, false)) features |= F_BOOSTFORWARD;
         countframe(run, us, focuslost, minimizedagain);
         countframe(life, us, focuslost, minimizedagain);
         return features;

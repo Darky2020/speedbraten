@@ -62,6 +62,8 @@ namespace game
     static int pagefinished = 0, pageattempts = 0;
     static bool pagepbreplay = false;
     static string closecmd = "";
+    // play on a race map's page, on a race server, asks it for the map in chat as speedyruns does it
+    VARP(serverforcemap, 0, 1, 1);
 
     static int ivar(const char *name)
     {
@@ -937,8 +939,13 @@ namespace game
             if(sbui::iconbutton(playb, "play", "play", pt(18), PINK, 0xFFFFFF, 0xEB7590))
             {
                 defformatstring(cmd, "boardstart %s %d %s", escapestring(pagemap), pagemode, boardkind(pagekindof));
-                if(isconnected(false, false)) sbui::toast("leave the server to play a map here", 2);
-                else copystring(closecmd, cmd);
+                if(!isconnected(false, false)) copystring(closecmd, cmd);
+                else if(serverforcemap && pagekindof == KIND_RACE && onraceserver())
+                {
+                    defformatstring(say, "#forcemap %s", pagemap);
+                    formatstring(closecmd, "say %s", escapestring(say));
+                }
+                else sbui::toast("leave the server to play a map here", 2);
             }
         }
         if(pagepbreplay)
@@ -1021,11 +1028,11 @@ namespace game
             int hit = sbui::tabs(tb, NUMKINDS, kindnames, kindicons, kind, pt(17), max(pt(2), 1.0f));
             if(hit >= 0 && hit != kind) { kind = hit; rebuild = true; filtersopen = false; }
             tx += pt(20);
-            float fw = min(pt(360), rx - pt(20) - tx);
+            float clearw = pt(42) + pt(6), fw = min(pt(360), rx - pt(20) - clearw - tx);
             if(fw > pt(80))
             {
                 if(sbui::textfield(FIELD_SEARCH, box(tx, pt(27), fw, pt(42)), search, sizeof(search), "search", pt(17), sbui::FIELD_KEEPFOCUS)) rebuild = true;
-                if(search[0] && sbui::iconbutton(box(tx + fw + pt(6), pt(27), pt(42), pt(42)), "x", "", pt(17), CONTROL, TEXT, CONTROLHOVER)) { search[0] = '\0'; rebuild = true; }
+                if(search[0] && sbui::iconbutton(box(tx + fw + clearw - pt(42), pt(27), pt(42), pt(42)), "x", "", pt(17), CONTROL, TEXT, CONTROLHOVER)) { search[0] = '\0'; rebuild = true; }
             }
         }
         sbui::fill(box(0, barh, w, pt(2)), PINK);

@@ -259,6 +259,10 @@ namespace game
         return true;
     }
 
+    // a hub-listed server running coop edit, the mode race servers play
+    bool onraceserver() { string server; return remote && m_edit && !hubinlobby() && listedserver(server); }
+    ICOMMAND(raceserver, "", (), intret(onraceserver() ? 1 : 0));
+
     // the server the current online life is played on
     static string lifeserver = "";
     const char *onlinelifeserver() { return lifesession ? lifeserver : ""; }

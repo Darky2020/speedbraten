@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.1
 
 - Replays: a free camera; Space flies, a click follows the player again.
 - Replays: record a camera path (C), play it (X) and render videos through it.
@@ -13,9 +13,13 @@
 - Render video from the replay viewer (V) uses the new screen.
 - After a render, O shows the video in the file browser.
 - The hub shows when someone is watching a replay.
-
-## v0.4.1
-
+- Race servers: race maps in the main menu; play sends #forcemap (Online setting).
+- Flagrun spawns, race starts and race item rules no longer carry over to regular servers.
+- Joining a server while spectating or watching a replay no longer leaves you unable to move.
+- Practice: auto jump (hold jump) and forward boost (hitscan pushes you where you aim); runs using them don't count.
+- Practice visualizer: rocket and grenade paths and where they explode, for the held gun and shots in flight.
+- Map search: the clear button no longer covers close.
+- Practice visualizers: only clip, noclip, death, flags, race and campaign finishes are on by default.
 - The cursor of the new screens no longer shows a black square on installs whose cursor image has no transparency.
 
 ## v0.4.0

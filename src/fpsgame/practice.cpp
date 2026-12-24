@@ -13,16 +13,16 @@
 
 namespace game
 {
-    MOD(VARP, practicejumppads, 0, 1, 1);
-    MOD(VARP, practiceteleports, 0, 1, 1);
+    MOD(VARP, practicejumppads, 0, 0, 1);
+    MOD(VARP, practiceteleports, 0, 0, 1);
     MOD(VARP, practiceflags, 0, 1, 1);
     MOD(VARP, practiceracefinish, 0, 1, 1);
     MOD(VARP, practicecampaignfinish, 0, 1, 1); // the triggers that end or change a campaign map
-    MOD(VARP, practicetriggers, 0, 1, 1);       // the other level triggers
-    MOD(VARP, practicespawns, 0, 1, 1);
-    MOD(VARP, practicegroups, 0, 1, 1);         // monsters by their group (tag)
-    MOD(VARP, practicehealth, 0, 1, 1);         // damaged monsters
-    MOD(VARP, practicebarrels, 0, 1, 1);        // barrels' health
+    MOD(VARP, practicetriggers, 0, 0, 1);       // the other level triggers
+    MOD(VARP, practicespawns, 0, 0, 1);
+    MOD(VARP, practicegroups, 0, 0, 1);         // monsters by their group (tag)
+    MOD(VARP, practicehealth, 0, 0, 1);         // damaged monsters
+    MOD(VARP, practicebarrels, 0, 0, 1);        // barrels' health
     MOD(VARP, practicexray, 0, 0, 1);           // living monsters' boxes through walls
     MOD(VARP, practicexrayradius, 0, 1024, 100000); // how far away they show; 0: the whole map
     MOD(VARP, practicebounceedges, 0, 0, 1);    // top edges that clear built-up gravity when risen past
@@ -30,9 +30,11 @@ namespace game
     MOD(VARP, practicebounceshallow, 0, 1, 1);  // the looked-at edge's approaches that slide up the side
     MOD(VARP, practicebounceheadon, 0, 1, 1);   // its head-on takeoff zones
     MOD(VARP, practicebouncespeed, 50, 165, 1000); // the horizontal speed approaches and zones are for
-    MOD(VARP, practicelastjump, 0, 1, 1);       // where the last jump left the ground
-    MOD(VARP, practicelastbump, 0, 1, 1);       // what the last bump did, on the HUD for a few seconds
-    MOD(VARP, practicestuckexits, 0, 1, 1);     // while stuck building fall speed: where letting go of the keys throws you
+    MOD(VARP, practicelastjump, 0, 0, 1);       // where the last jump left the ground
+    MOD(VARP, practicelastbump, 0, 0, 1);       // what the last bump did, on the HUD for a few seconds
+    MOD(VARP, practicestuckexits, 0, 0, 1);     // while stuck building fall speed: where letting go of the keys throws you
+    MOD(VARP, practiceprojectiles, 0, 0, 1);    // rocket and grenade paths and where they explode
+    MOD(VARP, practiceprojectileradius, 0, 1, 1); // with them, how far each explosion reaches
 
     enum
     {
@@ -393,7 +395,7 @@ namespace game
     // spot keeps the stuck states found up to STUCKLIFTS*STUCKLIFTSTEP units above it; it is marked green when letting go
     // of every key in any of them, at any fall speed from STUCKMINWALLFALL to STUCKMAXWALLFALL, throws the
     // player across geometry without killing it. Spots within STUCKSHOWN are drawn.
-    MOD(VARP, practicestuckspots, 0, 1, 1);
+    MOD(VARP, practicestuckspots, 0, 0, 1);
     enum { STUCKGRID = 4, STUCKTESTTICKS = 80, STUCKHOLDTICKS = 200, STUCKWANDER = 20, STUCKSTANDING = 10, STUCKWALLTICKS = 200, STUCKSHOWN = 96 };
     enum { STUCKLIFTS = 48, STUCKMAXSTATES = 48, STUCKMINWALLFALL = 1000, STUCKMAXWALLFALL = 16000, STUCKWALLFALLSTEP = 250, STUCKWALLFALLS = (STUCKMAXWALLFALL - STUCKMINWALLFALL)/STUCKWALLFALLSTEP + 1 };
     enum { STUCK_NONE = 0, STUCK_MOMENT, STUCK_HOLDS };
@@ -1222,6 +1224,110 @@ namespace game
         glEnable(GL_DEPTH_TEST);
     }
 
+    // A grenade as weapon.cpp launches and steps it, against the world only: one physics frame and
+    // one sim tick of lifetime per step, until it runs out or starts inside geometry.
+    static vec predictgrenade(physent &b, int lifetime, vector<vec> &path)
+    {
+        path.add(b.o);
+        for(int steps = 0; steps < 2000; steps++)
+        {
+            bool stopped = bounce(&b, SIMTICK/1000.0f, 0.6f, 0.5f, 0.8f, false);
+            path.add(b.o);
+            if(stopped || (lifetime -= SIMTICK) < 0) break;
+        }
+        return b.o;
+    }
+
+    // A rocket as updateprojectiles steps it: it explodes at the step taken once it is within 4 of
+    // its target.
+    static vec predictrocket(vec o, const vec &to, vector<vec> &path)
+    {
+        path.add(o);
+        float speed = guns[GUN_RL].projspeed;
+        for(int steps = 0; steps < 100000; steps++)
+        {
+            float dist = to.dist(o);
+            vec v = vec(to).sub(o).mul(SIMTICK/max(dist*1000/speed, float(SIMTICK))).add(o);
+            if(dist < 4) { path.add(v); return v; }
+            o = v;
+        }
+        path.add(o);
+        return o;
+    }
+
+    static void grenadebody(physent &b)
+    {
+        b.type = ENT_BOUNCE;
+        b.radius = b.xradius = b.yradius = b.eyeheight = b.aboveeye = 1.5f;
+        b.collidetype = COLLIDE_ELLIPSE_PRECISE;
+    }
+
+    // the shot shoot() would fire this tick: from the player's eye at their own view's aim point
+    static void heldshot(int gun, vec &from, vec &to)
+    {
+        from = player1->o;
+        vec dir;
+        vecfromyawpitch(player1->yaw, player1->pitch, 1, 0, dir);
+        if(raycubepos(from, dir, to, 0, RAY_CLIPMAT|RAY_SKIPFIRST) == -1) to = vec(dir).mul(2*getworldsize()).add(from);
+        float dist = to.dist(from), shorten = 0;
+        if(guns[gun].range && dist > guns[gun].range) shorten = guns[gun].range;
+        float barrier = raycube(from, dir, dist, RAY_CLIPMAT|RAY_ALPHAPOLY);
+        if(barrier > 0 && barrier < dist && (!shorten || barrier < shorten)) shorten = barrier;
+        if(shorten) to = vec(dir).mul(shorten).add(from);
+    }
+
+    static void drawshot(const vector<vec> &path, const vec &boom, int gun, int rgb)
+    {
+        color(rgb);
+        gle::defvertex();
+        gle::begin(GL_LINE_STRIP);
+        loopv(path) gle::attrib(path[i]);
+        gle::end();
+        ring(boom, 2);
+        if(practiceprojectileradius) sphere(boom, guns[gun].exprad);
+    }
+
+    static void drawprojectiles()
+    {
+        if(player1->state != CS_ALIVE) return;
+        vector<vec> path;
+        int gun = player1->gunselect;
+        if((gun == GUN_RL || gun == GUN_GL) && !isthirdperson())
+        {
+            vec from, to;
+            heldshot(gun, from, to);
+            if(gun == GUN_RL) { vec boom = predictrocket(from, to, path); drawshot(path, boom, gun, 0xFF9040); }
+            else
+            {
+                vec up = to;
+                up.z += from.dist(to)/8;
+                physent b;
+                grenadebody(b);
+                b.o = from;
+                vec dir = vec(up).sub(from).safenormalize();
+                b.vel = vec(dir).mul(guns[GUN_GL].projspeed);
+                avoidcollision(&b, dir, player1, 0.1f);
+                vec boom = predictgrenade(b, guns[GUN_GL].ttl, path);
+                drawshot(path, boom, gun, 0x60FF60);
+            }
+        }
+        vector<ownshot> shots;
+        ownshots(shots);
+        loopv(shots)
+        {
+            const ownshot &s = shots[i];
+            path.setsize(0);
+            if(s.gun == GUN_RL) { vec boom = predictrocket(s.o, s.to, path); drawshot(path, boom, GUN_RL, 0xFFC040); continue; }
+            physent b;
+            grenadebody(b);
+            b.o = s.o;
+            b.vel = s.vel;
+            b.physstate = s.physstate;
+            vec boom = predictgrenade(b, s.lifetime, path);
+            drawshot(path, boom, GUN_GL, 0xC0FF40);
+        }
+    }
+
     void renderpractice()
     {
         if(!practicevisualizers || editmode) return;
@@ -1293,6 +1399,7 @@ namespace game
             gle::attrib(vec(lastjumpat).add(vec(0, -0.6f, 0.2f))); gle::attrib(vec(lastjumpat).add(vec(0, 0.6f, 0.2f)));
             gle::end();
         }
+        if(practiceprojectiles) drawprojectiles();
         if(m_sp)
         {
             leveltriggers();

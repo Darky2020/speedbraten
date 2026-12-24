@@ -10,12 +10,19 @@
 namespace game
 {
     VARF(practiceinvincible, 0, 0, 1, server::practiceinvincible(practiceinvincible != 0));
+    // movement assists: jump again while jump is held, and hitscan kickback that pushes the
+    // player where they aim
+    VAR(practiceautojump, 0, 0, 1);
+    VAR(practiceboostforward, 0, 0, 1);
 
     enum { V_HEALTH = 0, V_ARMOUR, V_ARMOURTYPE, V_QUAD, V_AMMO, NUMVALS = V_AMMO + GUN_PISTOL - GUN_SG + 1 };
     static const int vallo[NUMVALS] = { 1, 0, A_BLUE, 0, 0, 0, 0, 0, 0, 0 },
                      valhi[NUMVALS] = { 9999, 9999, A_YELLOW, 3600, 999, 999, 999, 999, 999, 999 };
 
     static bool remotegame() { return isconnected(false, false); }
+
+    bool practiceautojumpon() { return practiceautojump && !remotegame(); }
+    bool practiceboostforwardon(int gun) { return practiceboostforward && !guns[gun].projspeed && !remotegame(); }
 
     bool practicegivenheld() { return player1->practicegiven && player1->state == CS_ALIVE; }
 

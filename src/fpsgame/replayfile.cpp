@@ -1279,7 +1279,7 @@ namespace game
             v.check(cleanstart || life, "start", cleanstart ? "map start" : life ? "life start" : "starts from a saved state");
         }
 
-        int settings = 0, free = 0, sourced = 0, unbacked = 0, slowmo = 0, invincible = 0, gives = 0;
+        int settings = 0, free = 0, sourced = 0, unbacked = 0, slowmo = 0, invincible = 0, gives = 0, autojump = 0, boostforward = 0;
         long long pausedus = 0;
         int speedmin = 100, speedmax = 100, fixed = 0, timed = 0;
         loopvk(run.attempts)
@@ -1287,6 +1287,8 @@ namespace game
             const inputattempt &a = *run.attempts[k];
             loopv(a.settings) if(!strcmp(a.settings[i].name, "slowmosp") && a.settings[i].value) slowmo = 1;
             loopv(a.settings) if(!strcmp(a.settings[i].name, "practiceinvincible") && a.settings[i].value) invincible = 1;
+            loopv(a.settings) if(!strcmp(a.settings[i].name, "practiceautojump") && a.settings[i].value) autojump = 1;
+            loopv(a.settings) if(!strcmp(a.settings[i].name, "practiceboostforward") && a.settings[i].value) boostforward = 1;
             loopv(a.events)
             {
                 const inputevent &e = a.events[i];
@@ -1328,6 +1330,10 @@ namespace game
         v.check(!slowmo, "slow motion", slowmo ? "slowmosp on" : "off");
         invincible = invincible || tellvalue(run, "fEAT", "invincible", 0);
         v.check(!invincible, "invincible", invincible ? "on" : "off");
+        autojump = autojump || tellvalue(run, "fEAT", "autojump", 0);
+        v.check(!autojump, "auto jump", autojump ? "on" : "off");
+        boostforward = boostforward || tellvalue(run, "fEAT", "boostforward", 0);
+        v.check(!boostforward, "forward boost", boostforward ? "on" : "off");
         gives = max(gives, int(tellvalue(run, "fEAT", "loadout", 0)));
         formatstring(d, "%d", gives);
         v.check(!gives, "loadout", d);

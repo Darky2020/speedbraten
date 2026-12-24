@@ -69,11 +69,11 @@ namespace game
 
     extern void saverunreplay(const inputrun &run, bool finished, int runtime, bool started);
 
-    static const char * const simsettings[] = { "skill", "killsendsp", "slowmosp", "spawnwait", "attackspawn", "jumpspawn", "deadpush", "aiforcegun", "floatspeed", "racestart", "flagrunrestart", "flagrunspawn", "practiceinvincible" };
+    static const char * const simsettings[] = { "skill", "killsendsp", "slowmosp", "spawnwait", "attackspawn", "jumpspawn", "deadpush", "aiforcegun", "floatspeed", "racestart", "flagrunrestart", "flagrunspawn", "practiceinvincible", "practiceautojump", "practiceboostforward" };
     enum { NUMSIMSETTINGS = sizeof(simsettings)/sizeof(simsettings[0]) };
     // settings added after replays started recording settings (the last ones of simsettings),
     // with the value that matches replays and saved states made before them
-    static const struct { const char *name; int absent; } latesettings[] = { { "racestart", -1 }, { "flagrunrestart", 0 }, { "flagrunspawn", 0 }, { "practiceinvincible", 0 } };
+    static const struct { const char *name; int absent; } latesettings[] = { { "racestart", -1 }, { "flagrunrestart", 0 }, { "flagrunspawn", 0 }, { "practiceinvincible", 0 }, { "practiceautojump", 0 }, { "practiceboostforward", 0 } };
     enum { NUMLATESETTINGS = sizeof(latesettings)/sizeof(latesettings[0]), NUMOLDSETTINGS = NUMSIMSETTINGS - NUMLATESETTINGS };
     static void readsettings(int *vals);
     static void bufferheldkeys(inputattempt &rec);
@@ -673,11 +673,22 @@ namespace game
     }
 
     static void restoresettings();
+    static void releasecontrols();
+    static void stopviewing();
 
     void inputdisconnect()
     {
         hubspectateleave();
         saveunfinishedrun();
+        // a replay (a viewed file or a hub player being spectated) holds the controls until a map
+        // start ends it, and a remote server's map never does
+        if(replayviewing) stopviewing();
+        if(replaying || replaypending)
+        {
+            replaying = replaypending = false;
+            recordingoff = true;
+            releasecontrols();
+        }
         witnessstop("disconnected");
         restoresettings();
     }
