@@ -803,10 +803,14 @@ namespace game
         static const int medals[3] = { GOLD, 0xC9D1DE, 0xD9935B };
         string me;
         csstr("hubname", me, sizeof(me));
-        float maxy = b.y + b.h - pt(10);
-        loopi(n)
+        float step = rowh + pt(2);
+        box view(x, y, w, b.y + b.h - pt(10) - y);
+        float off = sbui::scroll(51, view, n*step);
+        sbui::beginclip(view);
+        for(int i = max(int(off/step), 0); i < n; i++)
         {
-            if(y + rowh > maxy) break;
+            y = view.y + i*step - off;
+            if(y > view.y + view.h) break;
             defformatstring(c1, "hubboardrow %d rank", i);
             int rank = execute(c1);
             string time, name;
@@ -832,8 +836,8 @@ namespace game
                 defformatstring(watch, "boardreplay %d watch", i);
                 if(smallbutton(box(bx, y + pt(3), ww, pt(28)), "play", "watch")) copystring(closecmd, watch);
             }
-            y += rowh + pt(2);
         }
+        sbui::endclip();
     }
 
     static void drawruns(const box &b)
@@ -966,7 +970,7 @@ namespace game
         else y += pt(60);
         drawyoucard(box(left.x, y, left.w, left.y + left.h - y));
 
-        float boardh = clamp(right.h*0.48f, pt(200), pt(380));
+        float boardh = max(right.h*0.6f, pt(200));
         drawboard(box(right.x, right.y, right.w, boardh));
         drawruns(box(right.x, right.y + boardh + pt(16), right.w, right.h - boardh - pt(16)));
     }
