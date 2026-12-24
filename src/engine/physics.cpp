@@ -2449,7 +2449,8 @@ bool moveplatform(physent *p, const vec &dir)
     return true;
 }
 
-#define dir(name,v,d,s,os) ICOMMAND(name, "D", (int *down), { if(game::inputlocked()) return; player->s = *down!=0; player->v = player->s ? d : (player->os ? -(d) : 0); });
+void (*movekeyhook)(const char *name, bool down) = NULL;
+#define dir(name,v,d,s,os) ICOMMAND(name, "D", (int *down), { if(movekeyhook) movekeyhook(#name, *down!=0); if(game::inputlocked()) return; player->s = *down!=0; player->v = player->s ? d : (player->os ? -(d) : 0); });
 
 dir(forward,  move,      1, k_forward,  k_backward);
 dir(backward, move,     -1, k_backward, k_forward);

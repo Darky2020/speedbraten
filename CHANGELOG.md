@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Replays: a free camera; Space flies, a click follows the player again.
+- Replays: record a camera path (C), play it (X) and render videos through it.
+- Replays: F fast-forwards, Left works after the end, P pauses after it.
+- Replays: a map's scripts no longer desync with the third-person or free camera.
+- Replay blob: watch many runs at once, the fastest played, the rest as ghosts.
+- Pick runs for the blob in the replay browser (Ctrl/Shift) or by boxing dots in stats.
+- Stats: search maps; selection numbers beside the cursor and in the tiles.
+- Stats buttons on map picker cards and finished replays.
+- Render video from the replay viewer (V) uses the new screen.
+- After a render, O shows the video in the file browser.
+- The hub shows when someone is watching a replay.
+
 ## v0.4.1
 
 - The cursor of the new screens no longer shows a black square on installs whose cursor image has no transparency.

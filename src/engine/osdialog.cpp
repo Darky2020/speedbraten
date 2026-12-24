@@ -1,5 +1,5 @@
-// The operating system's own file browser and file dialog: opening a folder of the home dir, and
-// picking a file. The pick runs on a thread so the game keeps drawing; ospickstate is polled for the
+// The operating system's own file browser and file dialog: opening a folder of the home dir, showing
+// a file in it, and picking a file. The pick runs on a thread so the game keeps drawing; ospickstate is polled for the
 // result. Linux needs zenity or kdialog for the pick. Windows libraries are loaded at run time, so
 // the client links nothing extra.
 
@@ -9,6 +9,8 @@
 
 #ifdef WIN32
 #include <commdlg.h>
+#else
+#include <unistd.h>
 #endif
 
 typedef char cmdline[4096];
@@ -182,6 +184,63 @@ ICOMMAND(osopenfolder, "s", (char *dir),
     defformatstring(cmd, "open %s >/dev/null 2>&1 &", q);
 #else
     defformatstring(cmd, "xdg-open %s >/dev/null 2>&1 &", q);
+#endif
+    if(system(cmd) != 0) conoutf(CON_ERROR, "could not open %s", full);
+#endif
+});
+
+#ifndef WIN32
+// file:// URI of an absolute path, bytes outside the unreserved set percent-encoded
+static void fileuri(char *out, int len, const char *full)
+{
+    static const char *hex = "0123456789ABCDEF";
+    copystring(out, "file://", len);
+    int n = 7;
+    for(const uchar *c = (const uchar *)full; *c && n < len - 4; c++)
+    {
+        if(isalnum(*c) || strchr("/-._~", *c)) out[n++] = *c;
+        else { out[n++] = '%'; out[n++] = hex[*c>>4]; out[n++] = hex[*c&15]; }
+    }
+    out[n] = '\0';
+}
+#endif
+
+// shows a file of the home dir in the OS's file browser, selected in it
+ICOMMAND(osrevealfile, "s", (char *name),
+{
+    string full;
+    copystring(full, findfile(name, "r"));
+    path(full);
+    if(!fileexists(full, "r")) { conoutf(CON_ERROR, "could not find %s", name); return; }
+#ifdef WIN32
+    typedef HINSTANCE (WINAPI *shellexecute_t)(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT);
+    HMODULE dll = LoadLibraryA("shell32.dll");
+    shellexecute_t shellexecute = dll ? (shellexecute_t)GetProcAddress(dll, "ShellExecuteA") : NULL;
+    defformatstring(args, "/select,\"%s\"", full);
+    if(!shellexecute || (INT_PTR)shellexecute(NULL, "open", "explorer.exe", args, NULL, SW_SHOWNORMAL) <= 32)
+        conoutf(CON_ERROR, "could not open %s", full);
+#else
+    if(full[0] != '/')
+    {
+        char cwd[MAXSTRLEN];
+        if(getcwd(cwd, sizeof(cwd))) { string rel; copystring(rel, full); formatstring(full, "%s/%s", cwd, rel); }
+    }
+    string q;
+    shellquote(q, sizeof(q), full);
+#ifdef __APPLE__
+    defformatstring(cmd, "open -R %s >/dev/null 2>&1 &", q);
+#else
+    // file managers implementing org.freedesktop.FileManager1 select the file; otherwise its folder opens
+    string uri, quri, dir, qdir;
+    fileuri(uri, sizeof(uri), full);
+    shellquote(quri, sizeof(quri), uri);
+    copystring(dir, full);
+    char *slash = strrchr(dir, '/');
+    if(slash) *slash = '\0';
+    shellquote(qdir, sizeof(qdir), dir);
+    defformatstring(cmd, "( dbus-send --session --print-reply --dest=org.freedesktop.FileManager1 --type=method_call "
+        "/org/freedesktop/FileManager1 org.freedesktop.FileManager1.ShowItems array:string:%s string:'' "
+        "|| xdg-open %s ) >/dev/null 2>&1 &", quri, qdir);
 #endif
     if(system(cmd) != 0) conoutf(CON_ERROR, "could not open %s", full);
 #endif

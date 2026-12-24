@@ -361,6 +361,17 @@ namespace game
     // the map being played got its seed from the witness, so its runs are witnessed
     extern bool inputattemptwitnessed();
     extern const char *inputwatchedfile();
+    // the replay time shown now, in ticks, between two ticks as drawn; after a watched replay ends
+    // it goes on counting at the viewer's speed (stopped while paused). -1 when nothing is replayed
+    extern float replayviewclock();
+    // camera paths (freecam.cpp)
+    extern bool campathrecording();
+    extern bool campathplaying();
+    extern float campathend(int attempt); // the path's last time in that attempt, -1 if none
+    extern bool campathexists(const char *replay); // a camera path is saved for that replay file
+    extern bool campathhave();
+    extern void campathrecord();
+    extern void campathplay(bool on);
     extern void ghostattach(inputrun &run);
     // player1 as a ghost sample at tick; lobby members' samples from the hub (hub.cpp)
     extern void sampleplayer(ghostsample &g, int tick);
@@ -369,6 +380,14 @@ namespace game
     // spectating through the hub (spectate.cpp)
     extern bool spectating();
     extern uint spectatingid();
+    extern bool freecamactive();
+    extern bool replayviewon();
+    extern int ownsetting(const char *name);
+    extern void setownsetting(const char *name, int val);
+    extern void freecamspeedstep(int dir);
+    extern void freecamenter();
+    extern void freecamleave();
+    extern bool freecamleftnow();
     extern const char *spectatingname();
     extern bool spectatewaiting();
     extern void spectatewait();

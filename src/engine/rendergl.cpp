@@ -626,12 +626,16 @@ void gl_init()
 
 VAR(wireframe, 0, 0, 1);
 
-ICOMMAND(getcamyaw, "", (), floatret(camera1->yaw));
-ICOMMAND(getcampitch, "", (), floatret(camera1->pitch));
-ICOMMAND(getcamroll, "", (), floatret(camera1->roll));
+// A map script run by the game (inside a tick) sees the player's own view: the drawn camera
+// (third person, free camera) is display state, and sauer_resim has no other camera.
+static physent *scriptcamera() { return insimtick ? player : camera1; }
+ICOMMAND(getcamyaw, "", (), floatret(scriptcamera()->yaw));
+ICOMMAND(getcampitch, "", (), floatret(scriptcamera()->pitch));
+ICOMMAND(getcamroll, "", (), floatret(scriptcamera()->roll));
 ICOMMAND(getcampos, "", (),
 {
-    defformatstring(pos, "%s %s %s", floatstr(camera1->o.x), floatstr(camera1->o.y), floatstr(camera1->o.z));
+    physent *cam = scriptcamera();
+    defformatstring(pos, "%s %s %s", floatstr(cam->o.x), floatstr(cam->o.y), floatstr(cam->o.z));
     result(pos);
 });
 
@@ -799,9 +803,10 @@ void fixcamerarange()
 
 void mousemove(int dx, int dy)
 {
-    if(!game::allowmouselook()) return;
+    physent *freecam = game::freecamera();
+    if(!freecam && !game::allowmouselook()) return;
     float cursens = sensitivity, curaccel = mouseaccel;
-    if(zoom)
+    if(zoom && !freecam)
     {
         if(zoomautosens)
         {
@@ -816,6 +821,14 @@ void mousemove(int dx, int dy)
     }
     if(curaccel && curtime && (dx || dy)) cursens += curaccel * sqrtf(dx*dx + dy*dy)/curtime;
     cursens /= 33.0f*sensitivityscale;
+    if(freecam)
+    {
+        freecam->yaw += dx*cursens;
+        freecam->pitch = clamp(freecam->pitch - dy*cursens*(invmouse ? -1 : 1), -90.0f, 90.0f);
+        while(freecam->yaw < 0) freecam->yaw += 360;
+        while(freecam->yaw >= 360) freecam->yaw -= 360;
+        return;
+    }
     camera1->yaw += dx*cursens;
     camera1->pitch -= dy*cursens*(invmouse ? -1 : 1);
     fixcamerarange();
@@ -830,6 +843,17 @@ void recomputecamera()
 {
     game::setupcamera();
     computezoom();
+
+    if(physent *freecam = game::freecamera())
+    {
+        camera1 = freecam;
+        detachedcamera = false;
+        // the zoom is the followed player's, recorded with their input
+        curfov = fov;
+        curavatarfov = avatarfov;
+        setviewcell(camera1->o);
+        return;
+    }
 
     bool allowthirdperson = game::allowthirdperson();
     bool shoulddetach = (allowthirdperson && thirdperson > 1) || game::detachcamera();

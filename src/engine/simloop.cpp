@@ -104,6 +104,10 @@ void simfastforward(int ms)
     if(simticking && ms > 0) simaccum += ms - ms%SIMTICK;
 }
 
+// how far the frame shown is past the last tick, in ticks (0..1): drawn positions lag one tick and
+// are moved this far toward the current one
+float simdisplayalpha() { return simticking ? simaccum/float(SIMTICK) : 1; }
+
 // true when the frame shows the simulation between ticks; then game::enddisplay must follow
 bool simdisplaystart()
 {

@@ -34,9 +34,9 @@ namespace game {
         }
     };
 
-    struct embeddedfile<8263> speedbraten_cfg = {
+    struct embeddedfile<7905> speedbraten_cfg = {
         "data/p1xbraten/speedbraten.cfg.gz",
-        0x27c99275,
+        0x1526c353,
         {
             #include "../../data/p1xbraten/speedbraten.cfg.gz.xxd"
         }

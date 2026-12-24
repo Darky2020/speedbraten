@@ -1454,6 +1454,15 @@
      loopv(updatelater) updatelater[i].run();
      updatelater.shrink(0);
      if(wasmain > mainmenu || clearlater)
+@@ -775,6 +868,8 @@
+ {
+     if(!guistack.empty()) 
+     {   
++        // the followed player's map GUIs stay open for their input, but the free camera shows the world
++        if(guistack.last()->mapgui && game::freecamactive()) return;
+         extern int usegui2d;
+         if(!mainmenu && !usegui2d && camera1->o.dist(menupos) > menuautoclose) cleargui();
+         else g3d_addgui(guistack.last(), menupos, GUI_2D | GUI_FOLLOW);
 --- a/engine/movie.cpp
 +++ b/engine/movie.cpp
 @@ -8,10 +8,141 @@
@@ -2230,7 +2239,75 @@
  }
  
  VARP(ati_skybox_bug, 0, 0, 1);
-@@ -2025,7 +2033,7 @@
+@@ -618,12 +626,16 @@
+ 
+ VAR(wireframe, 0, 0, 1);
+ 
+-ICOMMAND(getcamyaw, "", (), floatret(camera1->yaw));
+-ICOMMAND(getcampitch, "", (), floatret(camera1->pitch));
+-ICOMMAND(getcamroll, "", (), floatret(camera1->roll));
+-ICOMMAND(getcampos, "", (), 
++// A map script run by the game (inside a tick) sees the player's own view: the drawn camera
++// (third person, free camera) is display state, and sauer_resim has no other camera.
++static physent *scriptcamera() { return insimtick ? player : camera1; }
++ICOMMAND(getcamyaw, "", (), floatret(scriptcamera()->yaw));
++ICOMMAND(getcampitch, "", (), floatret(scriptcamera()->pitch));
++ICOMMAND(getcamroll, "", (), floatret(scriptcamera()->roll));
++ICOMMAND(getcampos, "", (),
+ {
+-    defformatstring(pos, "%s %s %s", floatstr(camera1->o.x), floatstr(camera1->o.y), floatstr(camera1->o.z));
++    physent *cam = scriptcamera();
++    defformatstring(pos, "%s %s %s", floatstr(cam->o.x), floatstr(cam->o.y), floatstr(cam->o.z));
+     result(pos);
+ });
+ 
+@@ -791,9 +803,10 @@
+ 
+ void mousemove(int dx, int dy)
+ {
+-    if(!game::allowmouselook()) return;
++    physent *freecam = game::freecamera();
++    if(!freecam && !game::allowmouselook()) return;
+     float cursens = sensitivity, curaccel = mouseaccel;
+-    if(zoom)
++    if(zoom && !freecam)
+     {
+         if(zoomautosens) 
+         {
+@@ -808,6 +821,14 @@
+     }
+     if(curaccel && curtime && (dx || dy)) cursens += curaccel * sqrtf(dx*dx + dy*dy)/curtime;
+     cursens /= 33.0f*sensitivityscale;
++    if(freecam)
++    {
++        freecam->yaw += dx*cursens;
++        freecam->pitch = clamp(freecam->pitch - dy*cursens*(invmouse ? -1 : 1), -90.0f, 90.0f);
++        while(freecam->yaw < 0) freecam->yaw += 360;
++        while(freecam->yaw >= 360) freecam->yaw -= 360;
++        return;
++    }
+     camera1->yaw += dx*cursens;
+     camera1->pitch -= dy*cursens*(invmouse ? -1 : 1);
+     fixcamerarange();
+@@ -823,6 +844,17 @@
+     game::setupcamera();
+     computezoom();
+ 
++    if(physent *freecam = game::freecamera())
++    {
++        camera1 = freecam;
++        detachedcamera = false;
++        // the zoom is the followed player's, recorded with their input
++        curfov = fov;
++        curavatarfov = avatarfov;
++        setviewcell(camera1->o);
++        return;
++    }
++
+     bool allowthirdperson = game::allowthirdperson();
+     bool shoulddetach = (allowthirdperson && thirdperson > 1) || game::detachcamera();
+     if((!allowthirdperson || !thirdperson) && !shoulddetach)
+@@ -2025,7 +2057,7 @@
          gle::attrib(m.transform(vec2(0, 0)));
  
          // fade in log space so short blips don't disappear too quickly
@@ -2239,7 +2316,7 @@
          damagedirs[i] = scale > 0 ? (pow(logscale, scale) - 1) / (logscale - 1) : 0;
      }
      if(dirs) gle::end();
-@@ -2178,10 +2186,12 @@
+@@ -2178,10 +2210,12 @@
  {
      g3d_render();
  
@@ -2253,23 +2330,23 @@
      {
          glEnable(GL_DEPTH_TEST);
          glDepthMask(GL_FALSE);
-@@ -2190,6 +2200,15 @@
- 
-         rendereditcursor();
- 
-+        glDepthMask(GL_TRUE);
-+        glDisable(GL_DEPTH_TEST);
-+    }
+@@ -2193,6 +2227,15 @@
+         glDepthMask(GL_TRUE);
+         glDisable(GL_DEPTH_TEST);
+     }
 +    else if(practicevisualizers && !hudhidden && !mainmenu)
 +    {
 +        glEnable(GL_DEPTH_TEST);
 +        glDepthMask(GL_FALSE);
 +        notextureshader->set();
 +        game::renderpractice();
-         glDepthMask(GL_TRUE);
-         glDisable(GL_DEPTH_TEST);
-     }
-@@ -2236,7 +2255,8 @@
++        glDepthMask(GL_TRUE);
++        glDisable(GL_DEPTH_TEST);
++    }
+ 
+     gettextres(w, h);
+ 
+@@ -2236,7 +2279,8 @@
      hudshader->set();
  
      int conw = int(w/conscale), conh = int(h/conscale), abovehud = conh - FONTH, limitgui = abovehud;
@@ -2279,7 +2356,7 @@
      {
          if(!hidestats)
          {
-@@ -2345,6 +2365,7 @@
+@@ -2345,6 +2389,7 @@
          {
              glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
              game::gameplayhud(w, h);
@@ -2287,7 +2364,7 @@
              limitgui = abovehud = min(abovehud, int(conh*game::abovegameplayhud(w, h)));
          }
  
-@@ -2354,7 +2375,7 @@
+@@ -2354,7 +2399,7 @@
      glDisable(GL_BLEND);
  
      g3d_limitscale((2*limitgui - conh) / float(conh));
@@ -2296,7 +2373,7 @@
  
      glEnable(GL_BLEND);
  
-@@ -2366,11 +2387,25 @@
+@@ -2366,11 +2411,25 @@
      flushhudmatrix();
      abovehud -= rendercommand(FONTH/2, abovehud - FONTH/2, conw-FONTH);
      extern int fullconsole;

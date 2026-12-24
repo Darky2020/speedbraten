@@ -290,6 +290,21 @@ namespace game
 
     static bool usepictures() { return kind != KIND_RECENT && (kind == KIND_SP || ivar(kind == KIND_FLAGRUN ? "flagrunmapgrid" : "racemapgrid") != 0); }
 
+    // a stopwatch button that opens the stats of a map the player finished; true when clicked
+    static bool statsbutton(const mapentry &e, const box &b)
+    {
+        if(e.finished <= 0) return false;
+        sbui::feedback f = sbui::animate(b, 0);
+        sbui::fill(b, sbui::blend(CONTROL, 0x3A4459, f.hover), 255, pt(6));
+        float s = b.h*0.55f;
+        sbui::icon("stopwatch", b.x + (b.w - s)/2, b.y + (b.h - s)/2, s, TEXT);
+        sbui::tooltip(b, "stats", NULL);
+        if(!sbui::clicked(b)) return false;
+        defformatstring(cmd, "stats %s %s %d", escapestring(e.map), statskind(e.ekind), e.emode);
+        sbui::run(cmd);
+        return true;
+    }
+
     static void drawcard(const mapentry &e, const box &b)
     {
         sbui::feedback f = sbui::animate(b);
@@ -322,6 +337,7 @@ namespace game
         sbui::ripples(b, pt(12));
         sbui::outline(b, max(pt(1), 1.0f), e.rank == 1 ? GOLD : sbui::blend(CONTROLHOVER, 0x3A4459, f.hover), 255, pt(12));
         sbui::popscale();
+        if(statsbutton(e, box(pic.x + pic.w - pt(42), pic.y + pic.h - pt(42), pt(34), pt(34)))) return;
         if(sbui::clicked(b)) openpage(e.map, e.ekind, e.emode);
     }
 
@@ -356,7 +372,7 @@ namespace game
         listcols c;
         float gap = pt(14);
         c.end = x + w;
-        c.last = c.end - pt(12) - pt(110);
+        c.last = c.end - pt(12) - pt(110) - pt(40);
         c.runs = c.last - gap - pt(64);
         c.rank = c.runs - gap - pt(64);
         c.pb = c.rank - gap - pt(100);
@@ -420,6 +436,7 @@ namespace game
             defformatstring(nruns, "%d", e.runs);
             sbui::text(nruns, c.runs, ty, pt(17), e.runs ? SUBTEXT : DIM);
             sbui::text(lastplayed(e.last, recent), c.last, ty, pt(17), e.last ? SUBTEXT : DIM);
+            if(statsbutton(e, box(b.x + b.w - pt(42), y + pt(7), pt(32), pt(32)))) continue;
             if(sbui::clicked(b)) openpage(e.map, e.ekind, e.emode);
         }
         sbui::endclip();

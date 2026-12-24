@@ -934,6 +934,29 @@ namespace game
         viewinputrun(run, file);
     });
 
+    // statsblob [id id ..]: watches the replays of these attempts together (blobwatch)
+    static void statsblob(const char *list)
+    {
+        if(multiplayer(false)) return;
+        sqlite3_stmt *st = prepare("SELECT replay FROM attempts WHERE id = ?");
+        if(!st) return;
+        vector<char *> ids, files;
+        explodelist(list, ids);
+        loopv(ids)
+        {
+            sqlite3_reset(st);
+            sqlite3_bind_int(st, 1, parseint(ids[i]));
+            if(sqlite3_step(st) == SQLITE_ROW && sqlite3_column_type(st, 0) != SQLITE_NULL) files.add(newstring((const char *)sqlite3_column_text(st, 0)));
+        }
+        sqlite3_finalize(st);
+        vector<const char *> names;
+        loopv(files) names.add(files[i]);
+        if(names.length()) blobwatch(names);
+        ids.deletearrays();
+        files.deletearrays();
+    }
+    COMMAND(statsblob, "s");
+
     // statsaverage map kind mode: the average of a category's last 10 finished normal runs, "" without any
     ICOMMAND(statsaverage, "ssi", (char *map, char *kind, int *mode),
     {

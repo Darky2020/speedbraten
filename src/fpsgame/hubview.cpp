@@ -89,7 +89,8 @@ namespace game
         else if(c.playing) copystring(lines[0], cardgame(c));
         else copystring(lines[0], c.away & AWAY_DND ? "do not disturb" : "in the menus");
         int n = 1;
-        if(c.running || c.ms > 0) copystring(lines[n++], formatruntime(c.ms));
+        if(c.replay) copystring(lines[n++], "watching a replay");
+        else if(c.running || c.ms > 0) copystring(lines[n++], formatruntime(c.ms));
         if(c.pb >= 0) formatstring(lines[n++], "PB %s", formatruntime(c.pb));
         if(c.server[0]) formatstring(lines[n], "on %s", c.server);
         else if(c.following[0]) formatstring(lines[n], "with %s", c.following);

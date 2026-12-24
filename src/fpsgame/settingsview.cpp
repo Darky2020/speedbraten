@@ -188,7 +188,7 @@ namespace game
         ROW(G_REPLAYS, "Watching", "Show the keys and mouse", C_TOGGLE, "replayinputs", 0, NULL, "demo inputs", "The player's keys and mouse while watching."),
         ROW(G_REPLAYS, "Watching", "Keys and mouse size", C_STEPS, "replayinputscale", 0.05f, "%.2f", "inputs scale", "The keys and mouse display's size."),
         ROW2(G_REPLAYS, "Watching", "Keys and mouse position", C_STEPS, "replayinputx", 0.01f, "%.2f", C_STEPS, "replayinputy", 0.01f, "%.2f", "inputs move x y", "Where the keys and mouse display sits, as a fraction of the screen's width and height."),
-        ROW(G_REPLAYS, "Watching", "Fast-forward speed", C_STEPS, "replayfastspeed", 1, "%.0fx", "demo speed space", "How fast the replay runs while space is held."),
+        ROW(G_REPLAYS, "Watching", "Fast-forward speed", C_STEPS, "replayfastspeed", 1, "%.0fx", "demo speed f", "How fast the replay runs while F is held."),
         ROW(G_REPLAYS, "Watching", "Seek step", C_STEPS, "replayseekstep", 1, "%.0f s", "demo skip jump arrow", "How far one seek jumps."),
         ROW(G_REPLAYS, "Video render", "Size", C_PILLS, "replayrendersize", 0, "window 720p 1080p 1440p 4K custom", "video resolution export", "The rendered video's size."),
         SPECIAL(G_REPLAYS, "Video render", "Custom size", SP_RENDERCUSTOM, NULL, "video resolution width height", "Width and height of a custom size."),

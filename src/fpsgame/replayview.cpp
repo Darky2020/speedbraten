@@ -15,7 +15,7 @@ namespace game
 
     enum { TAB_MINE = 0, TAB_SHARED };
     enum { MENU_DELETE = 1 };
-    enum { FIELD_MAP = 1, FIELD_RENAME, FIELD_FPS, FIELD_TAIL, FIELD_CUSTOMW, FIELD_CUSTOMH, FIELD_CLEANUPN };
+    enum { FIELD_MAP = 1, FIELD_RENAME, FIELD_FPS, FIELD_TAIL, FIELD_CUSTOMW, FIELD_CUSTOMH, FIELD_CLEANUPN, FIELD_SMOOTH };
 
     static const int TEXT = 0xF2F4F8, SUBTEXT = 0xE6E9EF, PINK = 0xE05A7A, CARD = 0x161A23, CONTROL = 0x1B2130,
                      CONTROLHOVER = 0x2A3142, BAR = 0x0B0D12, GREEN = 0x40FF80, YELLOW = 0xFFFF40, ORANGE = 0xFF8040, RED = 0xFF6060;
@@ -162,6 +162,36 @@ namespace game
         rendering = false;
     }
 
+    // replays added to the selection with ctrl (cmd) or shift, by file: rows reload as the list
+    // is filtered or scrolled. Two or more are watched together (blobwatch).
+    static vector<char *> marked;
+
+    static int markedindex(const char *file) { loopv(marked) if(!strcmp(marked[i], file)) return i; return -1; }
+    static bool ismarked(int i) { return reps.inrange(i) && markedindex(reps[i].file) >= 0; }
+    static void mark(int i) { if(reps.inrange(i) && !ismarked(i)) marked.add(newstring(reps[i].file)); }
+    static void clearmarked() { marked.deletearrays(); }
+
+    static void clickrow(int i)
+    {
+        int mods = SDL_GetModState();
+        if(mods & KMOD_SHIFT && reps.inrange(selected))
+        {
+            clearmarked();
+            for(int k = min(i, selected); k <= max(i, selected); k++) mark(k);
+            return;
+        }
+        if(mods & (KMOD_CTRL | KMOD_GUI))
+        {
+            if(marked.empty()) mark(selected);
+            int m = markedindex(reps[i].file);
+            if(m >= 0) delete[] marked.remove(m); else mark(i);
+            if(m < 0) choose(i);
+            return;
+        }
+        clearmarked();
+        choose(i);
+    }
+
     // "2026-12-22" as "22 Dec", or "22 Dec 2026" with year
     static void shortdate(const char *date, char *out, int len, bool year)
     {
@@ -299,7 +329,7 @@ namespace game
     static void drawrow(int i, const box &b, const columns &c)
     {
         reprow &r = reps[i];
-        bool sel = i == selected;
+        bool sel = marked.length() >= 2 ? ismarked(i) : i == selected;
         sbui::feedback rf = sbui::animate(b, 0);
         sbui::fill(b, sel ? 0x8F2E49 : sbui::blend(i&1 ? 0x12151C : CARD, CONTROL, rf.hover), 255, pt(10));
         sbui::ripples(b, pt(10));
@@ -328,7 +358,7 @@ namespace game
             chip(tags[i].icon, tags[i].label, tx, b.y + pt(19), tags[i].colour);
             tx += tw + pt(6);
         }
-        if(sbui::clicked(b)) choose(i);
+        if(sbui::clicked(b)) clickrow(i);
     }
 
     static void drawlist(const box &area)
@@ -410,7 +440,14 @@ namespace game
         mappicture(r.map, banner, pt(14), sbui::TOPLEFT|sbui::TOPRIGHT);
         sbui::fill(banner, BAR, 140, pt(14), sbui::TOPLEFT|sbui::TOPRIGHT);
         defformatstring(title, "%s %s", r.map, r.finished ? r.runtime : "DNF");
-        sbui::text(title, x, banner.y + banner.h - pt(64), pt(24), 0xFFFFFF, 255, w);
+        float sbw = sbui::textwidth("stats", pt(15)) + pt(48);
+        sbui::text(title, x, banner.y + banner.h - pt(64), pt(24), 0xFFFFFF, 255, w - sbw - pt(8));
+        if(r.finished && sbui::iconbutton(box(panel.x + panel.w - pad - sbw, banner.y + pt(12), sbw, pt(34)), "stopwatch", "stats", pt(15), CONTROL, TEXT, CONTROLHOVER))
+        {
+            defformatstring(cmd, "stats %s %s -1", escapestring(r.map), r.flagrun ? "flagrun" : r.race ? "race" : "sp");
+            sbui::run(cmd);
+            return -1;
+        }
         vector<tag> tags;
         tagsof(r, tags);
         float tx = x;
@@ -499,9 +536,43 @@ namespace game
         return y + pt(40);
     }
 
+    // the panel while two or more replays are marked
+    static void drawmarked(const box &panel)
+    {
+        float pad = pt(18), x = panel.x + pad, w = panel.w - 2*pad, y = panel.y + pad;
+        int finished = 0;
+        const char *map = NULL;
+        bool onemap = true;
+        loopv(reps) if(ismarked(i))
+        {
+            if(reps[i].finished) finished++;
+            if(!map) map = reps[i].map;
+            else if(strcmp(map, reps[i].map)) onemap = false;
+        }
+        defformatstring(title, "%d replays", marked.length());
+        sbui::text(title, x, y, pt(24), 0xFFFFFF, 255, w);
+        y += pt(36);
+        if(map) sbui::text(onemap ? map : "several maps", x, y, pt(17), onemap ? TEXT : ORANGE, 255, w);
+        y += pt(34);
+        if(finished < 2) return;
+        defformatstring(label, "watch %d", finished);
+        if(primarybutton(box(x, y, w, pt(46)), "play", label))
+        {
+            vector<char> cmd;
+            const char *head = "blobwatch [";
+            cmd.put(head, strlen(head));
+            loopv(marked) { const char *q = escapestring(marked[i]); cmd.put(q, strlen(q)); cmd.add(' '); }
+            cmd.add(']');
+            cmd.add('\0');
+            clearmarked();
+            sbui::closeandrun(cmd.getbuf());
+        }
+    }
+
     static void drawdetails(const box &panel)
     {
         sbui::fill(panel, CARD, 255, pt(14));
+        if(marked.length() >= 2) { drawmarked(panel); return; }
         if(!reps.inrange(selected)) { sbui::text(loading ? "loading.." : "no replay chosen", panel.x + pt(18), panel.y + pt(18), pt(18), SUBTEXT); return; }
         static float contenth = 0;
         float off = sbui::scroll(30, panel, contenth);
@@ -517,9 +588,14 @@ namespace game
 
     // ---- render options ----
 
+    // render option rows: all ROWH tall, the label centred on the control at the row's right end
+    static float rowh() { return pt(40); }
+    static float fieldw() { return pt(90); }
+    static void rowlabel(const char *label, float x, float y) { sbui::text(label, x, y + pt(11), pt(16), TEXT); }
+
     static bool togglerow(const char *label, const char *var, float x, float y, float w)
     {
-        sbui::text(label, x, y + pt(10), pt(16), TEXT);
+        rowlabel(label, x, y);
         bool on = ivar(var) != 0;
         if(!sbui::toggle(box(x + w - pt(44), y + pt(8), pt(44), pt(24)), on)) return false;
         setvar(var, on ? 1 : 0);
@@ -530,77 +606,191 @@ namespace game
     {
         ident *v = getident(var);
         if(!v || v->type != ID_VAR) return false;
-        if(label) sbui::text(label, x, y + pt(10), pt(16), TEXT);
+        if(label) rowlabel(label, x, y);
         float f = float(*v->storage.i);
-        if(!sbui::numberfield(id, box(fieldx, y + pt(4), fieldw, pt(34)), f, float(v->minval), float(v->maxval), fmt, pt(15))) return false;
+        if(!sbui::numberfield(id, box(fieldx, y + pt(3), fieldw, pt(34)), f, float(v->minval), float(v->maxval), fmt, pt(15))) return false;
         setvar(var, int(roundf(f)));
         return true;
     }
 
-    static void drawrender(const box &panel)
+    // a group title with a rule after it
+    static float rendersection(const char *title, float x, float y, float w)
     {
-        sbui::fill(panel, CARD, 255, pt(14));
-        if(!reps.inrange(selected)) { rendering = false; return; }
-        reprow &r = reps[selected];
-        float pad = pt(18), x = panel.x + pad, w = panel.w - 2*pad, y = panel.y + pad;
-        sbui::icon("film", x, y + pt(2), pt(24), PINK);
-        sbui::text("render video", x + pt(34), y, pt(24), 0xFFFFFF);
-        y += pt(34);
-        sbui::text(r.name, x, y, pt(15), SUBTEXT, 255, w);
-        y += pt(32);
+        sbui::text(title, x, y + pt(4), pt(13), SUBTEXT, 170);
+        float tw = sbui::textwidth(title, pt(13)) + pt(10);
+        sbui::fill(box(x + tw, y + pt(12), w - tw, max(pt(1), 1.0f)), CONTROLHOVER);
+        return y + pt(28);
+    }
 
-        sbui::text("size", x, y, pt(16), TEXT);
-        y += pt(24);
-        static const char * const sizes[] = { "window", "720p", "1080p", "1440p", "4K", "custom" };
-        int hit = sbui::pills(x, y, sizes, 6, ivar("replayrendersize"), pt(15));
-        if(hit >= 0) setvar("replayrendersize", hit);
-        y += pt(40);
+    static float drawvideooptions(float x, float y, float w)
+    {
+        y = rendersection("video", x, y, w);
+        rowlabel("size", x, y);
         int size = ivar("replayrendersize");
         if(size == 5)
         {
-            numrow(FIELD_CUSTOMW, NULL, "replayrendercustomw", x, y - pt(4), x, pt(80), "%.0f");
-            sbui::text("x", x + pt(90), y + pt(6), pt(15), TEXT);
-            numrow(FIELD_CUSTOMH, NULL, "replayrendercustomh", x, y - pt(4), x + pt(108), pt(80), "%.0f");
+            float fw = pt(80);
+            numrow(FIELD_CUSTOMH, NULL, "replayrendercustomh", x, y, x + w - fw, fw, "%.0f");
+            sbui::text("x", x + w - fw - pt(16), y + pt(11), pt(15), TEXT);
+            numrow(FIELD_CUSTOMW, NULL, "replayrendercustomw", x, y, x + w - 2*fw - pt(26), fw, "%.0f");
         }
         else
         {
             static const char * const fixed[] = { "", "1280 x 720", "1920 x 1080", "2560 x 1440", "3840 x 2160" };
             string res;
             if(size == 0) csstr("replayrenderwindow", res, sizeof(res)); else copystring(res, fixed[size]);
-            sbui::text(res, x, y + pt(4), pt(15), SUBTEXT);
+            sbui::text(res, x + w - sbui::textwidth(res, pt(16)), y + pt(11), pt(16), SUBTEXT);
         }
-        y += pt(40);
+        y += rowh();
+        static const char * const sizes[] = { "window", "720p", "1080p", "1440p", "4K", "custom" };
+        int hit = sbui::pills(x, y + pt(4), sizes, 6, size, pt(15));
+        if(hit >= 0) setvar("replayrendersize", hit);
+        y += rowh() + pt(4);
 
-        sbui::text("fps", x, y + pt(10), pt(16), TEXT);
+        rowlabel("fps", x, y);
         static const char * const fpss[] = { "30", "60", "120" };
         static const int fpsvals[] = { 30, 60, 120 };
         int fps = ivar("replayrenderfps"), chosen = -1;
         loopi(3) if(fps == fpsvals[i]) chosen = i;
-        float pw = 0;
-        float fx = x + w - pt(70) - sbui::pillswidth(fpss, 3, pt(15)) - pt(8);
-        hit = sbui::pills(fx, y + pt(4), fpss, 3, chosen, pt(15), &pw);
+        float fx = x + w - fieldw() - pt(10) - sbui::pillswidth(fpss, 3, pt(15));
+        hit = sbui::pills(fx, y + (rowh() - pt(15)*1.7f)/2, fpss, 3, chosen, pt(15));
         if(hit >= 0) setvar("replayrenderfps", fpsvals[hit]);
-        numrow(FIELD_FPS, NULL, "replayrenderfps", x, y, x + w - pt(70), pt(70), "%.0f");
-        y += pt(44);
-        numrow(FIELD_TAIL, "tail after the finish", "replayrendertail", x, y, x + w - pt(90), pt(90), "%.0f s");
-        y += pt(44);
-        togglerow("show inputs", "replayrenderinputs", x, y, w); y += pt(42);
-        togglerow("show the replay bar", "replayrenderbar", x, y, w); y += pt(42);
-        togglerow("show ghosts", "replayrenderghosts", x, y, w); y += pt(42);
-        togglerow("run info at the finish", "replayrenderinfo", x, y, w); y += pt(42);
-        togglerow("full console at the finish", "replayrenderconsole", x, y, w); y += pt(42);
-
-        float by = max(y + pt(10), panel.y + panel.h - pad - pt(46));
-        float backw = sbui::textwidth("back", pt(16)) + pt(40);
-        if(primarybutton(box(x, by, w - backw - pt(8), pt(46)), "film", "render"))
-        {
-            string cmd;
-            quotedcmd(cmd, sizeof(cmd), "replayrender", r.file);
-            sbui::closeandrun(cmd);
-            return;
-        }
-        if(sbui::button(box(x + w - backw, by, backw, pt(46)), "back", pt(16), CONTROLHOVER, TEXT, 0x3A4459)) rendering = false;
+        numrow(FIELD_FPS, NULL, "replayrenderfps", x, y, x + w - fieldw(), fieldw(), "%.0f");
+        y += rowh();
+        numrow(FIELD_TAIL, "tail after the finish", "replayrendertail", x, y, x + w - fieldw(), fieldw(), "%.0f s");
+        return y + rowh();
     }
+
+    static float drawshowoptions(float x, float y, float w)
+    {
+        y = rendersection("show", x, y, w);
+        static const char * const labels[] = { "inputs", "replay bar", "ghosts", "run info at the finish", "full console at the finish" };
+        static const char * const vars[] = { "replayrenderinputs", "replayrenderbar", "replayrenderghosts", "replayrenderinfo", "replayrenderconsole" };
+        loopi(5) { togglerow(labels[i], vars[i], x, y, w); y += rowh(); }
+        return y;
+    }
+
+    static float drawpathoptions(const char *file, float x, float y, float w)
+    {
+        static string pathchecked = "";
+        static int pathcheckedat = 0;
+        static bool haspath = false;
+        if(strcmp(pathchecked, file) || totalmillis - pathcheckedat > 500)
+        {
+            copystring(pathchecked, file);
+            pathcheckedat = totalmillis;
+            haspath = campathexists(file);
+        }
+        if(!haspath) return y;
+        y = rendersection("camera path", x, y, w);
+        togglerow("follow the path", "replayrendercampath", x, y, w);
+        y += rowh();
+        if(!ivar("replayrendercampath")) return y;
+        togglerow("wait for the path to end", "replayrenderpathwait", x, y, w);
+        y += rowh();
+        rowlabel("smoothing", x, y);
+        ident *smoothvar = getident("campathsmooth");
+        float smooth = smoothvar && smoothvar->type == ID_FVAR ? *smoothvar->storage.f : 0;
+        if(sbui::numberfield(FIELD_SMOOTH, box(x + w - fieldw(), y + pt(3), fieldw(), pt(34)), smooth, 0, 3, "%.1f s", pt(15))) setfvar("campathsmooth", smooth);
+        return y + rowh();
+    }
+
+    enum { RENDERPANEL_NONE = 0, RENDERPANEL_RENDER, RENDERPANEL_BACK };
+
+    // the render options for one replay file, in one column or two; returns what was clicked.
+    // needed: the height they take
+    static int drawrenderpanel(const box &panel, const char *file, const char *name, float *needed = NULL, bool twocolumns = false, int alpha = 255)
+    {
+        sbui::fill(panel, CARD, alpha, pt(14));
+        float pad = pt(20), x = panel.x + pad, w = panel.w - 2*pad, y = panel.y + pad;
+        sbui::icon("film", x, y + pt(2), pt(24), PINK);
+        sbui::text("render video", x + pt(34), y, pt(24), 0xFFFFFF);
+        y += pt(34);
+        sbui::text(name, x, y, pt(15), SUBTEXT, 255, w);
+        y += pt(34);
+
+        // the options scroll between the title and the buttons when the panel is too short for them
+        static float contenth = 0;
+        float by = panel.y + panel.h - pad - pt(46), top = y - pt(4);
+        box view(panel.x, top, panel.w - pt(2), max(by - pt(10) - top, pt(40)));
+        float off = sbui::scroll(70, view, contenth);
+        sbui::beginclip(view);
+        y -= off;
+        float bottom;
+        if(twocolumns)
+        {
+            float gap = pt(36), cw = (w - gap)/2;
+            float left = drawvideooptions(x, y, cw);
+            float right = drawpathoptions(file, x + cw + gap, drawshowoptions(x + cw + gap, y, cw) + pt(10), cw);
+            bottom = max(left, right);
+        }
+        else
+        {
+            y = drawvideooptions(x, y, w) + pt(10);
+            y = drawshowoptions(x, y, w) + pt(10);
+            bottom = drawpathoptions(file, x, y, w);
+        }
+        sbui::endclip();
+        contenth = bottom + off - top;
+        if(needed) *needed = top - panel.y + contenth + pt(10) + pt(46) + pad;
+        float backw = sbui::textwidth("back", pt(16)) + pt(48);
+        if(primarybutton(box(x, by, w - backw - pt(10), pt(46)), "film", "render")) return RENDERPANEL_RENDER;
+        if(sbui::button(box(x + w - backw, by, backw, pt(46)), "back", pt(16), CONTROLHOVER, TEXT, 0x3A4459)) return RENDERPANEL_BACK;
+        return RENDERPANEL_NONE;
+    }
+
+    static void drawrender(const box &panel)
+    {
+        if(!reps.inrange(selected)) { rendering = false; return; }
+        reprow &r = reps[selected];
+        switch(drawrenderpanel(panel, r.file, r.name))
+        {
+            case RENDERPANEL_RENDER:
+            {
+                string cmd;
+                quotedcmd(cmd, sizeof(cmd), "replayrender", r.file);
+                sbui::closeandrun(cmd);
+                break;
+            }
+            case RENDERPANEL_BACK: rendering = false; break;
+        }
+    }
+
+    // the render options as a screen of their own, over a watched replay (V) or another menu
+    static string renderfile = "", rendername = "", renderback = "";
+
+    static void drawrenderscreen(float w, float h)
+    {
+        sbui::zoom(1.25f);
+        sbui::fill(box(0, 0, w, h), 0x10131A, 120);
+        static float needed = 0;
+        bool two = w > pt(820);
+        float pw = two ? pt(800) : min(w - pt(40), pt(470)), ph = needed > 0 ? min(h - pt(40), needed) : h - pt(40);
+        switch(drawrenderpanel(box((w - pw)/2, (h - ph)/2, pw, ph), renderfile, rendername, &needed, two, 200))
+        {
+            case RENDERPANEL_RENDER:
+            {
+                string cmd;
+                quotedcmd(cmd, sizeof(cmd), "replayrender", renderfile);
+                sbui::closescreen();
+                sbui::runlater(cmd);
+                break;
+            }
+            case RENDERPANEL_BACK:
+                sbui::closescreen();
+                if(renderback[0]) sbui::runlater(renderback);
+                break;
+        }
+    }
+
+    ICOMMAND(rendervideo, "sss", (char *file, char *name, char *back),
+    {
+        if(!file[0]) return;
+        copystring(renderfile, file);
+        copystring(rendername, name[0] ? name : file);
+        copystring(renderback, back);
+        sbui::openscreen("render");
+    });
 
     static void drawshared(const box &area)
     {
@@ -748,8 +938,20 @@ namespace game
     }
     ICOMMAND(replays, "s", (char *what), replayscmd(what));
 
+    static bool replaysback()
+    {
+        if(marked.empty()) return false;
+        clearmarked();
+        return true;
+    }
+
     static struct replaysregister
     {
-        replaysregister() { sbui::addscreen("replays", drawreplays); sbui::addcornerbutton("replays", "replays", 20); }
+        replaysregister()
+        {
+            sbui::addscreen("replays", drawreplays, replaysback);
+            sbui::addcornerbutton("replays", "replays", 20);
+            sbui::addscreen("render", drawrenderscreen);
+        }
     } replaysregistered;
 }

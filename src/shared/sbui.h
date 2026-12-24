@@ -37,6 +37,7 @@ namespace sbui
     extern void closeandrun(const char *cmd);
     // runs cmd once the frame is drawn, for commands that change what the frame is rendering
     extern void runlater(const char *cmd);
+    extern void flushdeferred(); // runs what closeandrun/runlater left, from a point outside drawing
     // a replay starting soon after closeandrun takes the screens it closed; returntoscreens reopens them
     extern bool claimreturn();
     extern void returntoscreens();

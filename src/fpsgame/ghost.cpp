@@ -203,11 +203,10 @@ namespace game
         return true;
     }
 
-    // the ghost's sample at run tick t on the current map, interpolated; false if none
-    static bool ghostat(int t, ghostsample &out)
+    // the sample of a path at run tick t on chained map `map`, interpolated; false if none
+    static bool sampleat(const vector<ghostsample> &samples, const vector<int> &samplemaps, int map, int t, ghostsample &out)
     {
         if(samples.empty()) return false;
-        int map = inputattemptindex();
         int lo = 0, hi = samples.length();
         while(hi - lo > 1)
         {
@@ -217,11 +216,11 @@ namespace game
         if(samplemaps[lo] != map)
         {
             // before this map's first sample: wait there
-            int first = samplemaps.find(map);
+            int first = -1;
+            loopv(samplemaps) if(samplemaps[i] == map) { first = i; break; }
             if(first < 0) return false;
             lo = first;
         }
-        if(!ghostrun.attempts.inrange(map) || strcmp(ghostrun.attempts[map]->map, getclientmap())) return false;
         out = samples[lo];
         if(lo + 1 < samples.length() && samplemaps[lo+1] == map && samples[lo].tick < t && samples[lo+1].tick > samples[lo].tick)
         {
@@ -234,6 +233,14 @@ namespace game
             out.pitch = samples[lo].pitch + (next.pitch - samples[lo].pitch)*f;
         }
         return true;
+    }
+
+    // the ghost's sample at run tick t on the current map
+    static bool ghostat(int t, ghostsample &out)
+    {
+        int map = inputattemptindex();
+        if(!ghostrun.attempts.inrange(map) || strcmp(ghostrun.attempts[map]->map, getclientmap())) return false;
+        return sampleat(samples, samplemaps, map, t, out);
     }
 
     static bool currentghost(ghostsample &g)
@@ -398,9 +405,12 @@ namespace game
         return true;
     }
 
+    static void checkblob();
+
     void ghosttick()
     {
         if(inputrecordinglive()) recordsample();
+        checkblob();
         chooseghost();
         havedelta = computedelta(lastdelta);
     }
@@ -408,7 +418,7 @@ namespace game
     static fpsent *ghostent = NULL;
 
     // draws a ghost sample on d; false if the camera is too close to see it
-    static bool drawghost(fpsent &d, const ghostsample &g, float maxalpha, const char *label, int labelcolour, bool mainpass)
+    static bool drawghost(fpsent &d, const ghostsample &g, float maxalpha, const char *label, int labelcolour, bool mainpass, int team = 0)
     {
         // fades out as the camera gets inside it
         float alpha = maxalpha * clamp((camera1->o.dist(g.o) - GHOSTHIDEDIST) / GHOSTFADEDIST, 0.0f, 1.0f);
@@ -434,7 +444,7 @@ namespace game
         d.state = CS_ALIVE;
         d.lastpain = 0;
         d.armour = 0;
-        renderplayer(&d, getplayermodelinfo(player1), 0, alpha, mainpass);
+        renderplayer(&d, getplayermodelinfo(player1), team, alpha, mainpass);
         if(mainpass && label[0]) particle_textcopy(d.abovehead(), label, PART_TEXT, 1, labelcolour, 2.0f);
         return true;
     }
@@ -508,10 +518,130 @@ namespace game
         }
     }
 
+    // Run blob: several finished runs of one map watched together. The fastest is the replay
+    // being watched; the others are drawn as ghosts on its run clock until another replay is
+    // watched or the viewer is left.
+    enum { BLOBMAX = 200 };
+    struct blobmap { string name; };
+    struct blobrun
+    {
+        string file;
+        int runtime;
+        vector<ghostsample> samples;
+        vector<int> samplemaps;
+        vector<blobmap> maps; // map name of each chained attempt
+        fpsent *ent;
+        blobrun() : runtime(0), ent(NULL) { file[0] = '\0'; }
+        ~blobrun() { DELETEP(ent); }
+    };
+    static vector<blobrun *> blob;
+    static string blobfile = ""; // the watched replay the blob belongs to
+    // after the watched run finishes the slower runs go on, on the replay viewer's clock, which
+    // keeps counting once the replay ends and holds the simulation
+    static int blobfinish = -1;
+    static float blobfinishclock = 0;
+
+    static void checkblob()
+    {
+        if(blob.length() && (!replayviewon() || strcmp(inputwatchedfile(), blobfile))) blob.deletecontents();
+    }
+
+    static bool blobactive() { checkblob(); return blob.length() > 0; }
+
+    // a finished replay's path; NULL if it can't be read or has none
+    static blobrun *loadblobrun(const char *file)
+    {
+        inputrun run;
+        replayinfo info;
+        if(!readreplay(file, &run, info) || !info.finished || run.attempts.empty()) return NULL;
+        blobrun *b = new blobrun;
+        copystring(b->file, file);
+        b->runtime = info.runtime;
+        loopvk(run.attempts)
+        {
+            copystring(b->maps.add().name, run.attempts[k]->map);
+            loopv(run.attempts[k]->trace)
+            {
+                b->samples.add(run.attempts[k]->trace[i]);
+                b->samplemaps.add(k);
+            }
+        }
+        if(b->samples.empty()) DELETEP(b);
+        return b;
+    }
+
+    static bool blobrunfaster(const blobrun *a, const blobrun *b) { return a->runtime < b->runtime; }
+
+    // watches the fastest of the files and draws the others with it; runs that are unfinished or
+    // start on another map than the fastest are left out
+    void blobwatch(const vector<const char *> &files)
+    {
+        if(multiplayer(false)) return;
+        vector<blobrun *> runs;
+        int skipped = 0;
+        loopv(files)
+        {
+            blobrun *b = loadblobrun(files[i]);
+            if(b) runs.add(b); else skipped++;
+        }
+        if(runs.empty()) { conoutf(CON_ERROR, "no finished runs to watch"); return; }
+        runs.sort(blobrunfaster);
+        loopvrev(runs) if(strcmp(runs[i]->maps[0].name, runs[0]->maps[0].name)) { delete runs.remove(i); skipped++; }
+        while(runs.length() > BLOBMAX) { delete runs.pop(); skipped++; }
+        inputrun run;
+        replayinfo info;
+        if(!readreplay(runs[0]->file, &run, info)) { conoutf(CON_ERROR, "could not read %s", runs[0]->file); runs.deletecontents(); return; }
+        viewinputrun(run, runs[0]->file);
+        blob.deletecontents();
+        copystring(blobfile, runs[0]->file);
+        delete runs.remove(0);
+        loopv(runs) blob.add(runs[i]);
+        if(skipped) conoutf("%d %s left out (unfinished, another map or over %d)", skipped, skipped == 1 ? "run" : "runs", int(BLOBMAX));
+    }
+
+    // blobwatch [file1 file2 ..]
+    ICOMMAND(blobwatch, "s", (char *list),
+    {
+        vector<char *> names;
+        explodelist(list, names);
+        vector<const char *> files;
+        loopv(names) files.add(names[i]);
+        blobwatch(files);
+        names.deletearrays();
+    });
+    ICOMMAND(blobcount, "", (), intret(blobactive() ? blob.length() + 1 : 0));
+
+    static int blobtick()
+    {
+        bool running;
+        int t = runtimerticks(running);
+        if(!runtimerfinished()) { blobfinish = -1; return running || t > 0 ? t : 0; }
+        if(t != blobfinish) { blobfinish = t; blobfinishclock = replayviewclock(); }
+        return t + max(int(replayviewclock() - blobfinishclock), 0);
+    }
+
+    static void renderblob(bool mainpass)
+    {
+        if(!blobactive()) return;
+        static int t = 0;
+        if(mainpass) t = blobtick();
+        int map = inputattemptindex();
+        loopv(blob)
+        {
+            blobrun &b = *blob[i];
+            if(!b.maps.inrange(map) || strcmp(b.maps[map].name, getclientmap())) continue;
+            ghostsample g;
+            if(!sampleat(b.samples, b.samplemaps, map, t, g)) continue;
+            if(!b.ent) b.ent = new fpsent;
+            drawghost(*b.ent, g, 1, "", 0, mainpass, 2); // red team skin: the watched run is drawn blue or plain
+        }
+    }
+
     void renderghost(bool mainpass)
     {
         if(mainpass) renderflagboards();
         renderlobbyghosts(mainpass);
+        if(blobactive()) { renderblob(mainpass); return; }
         ghostsample g;
         if(!currentghost(g)) return;
         if(!ghostent) ghostent = new fpsent;

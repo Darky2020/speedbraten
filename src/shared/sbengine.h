@@ -4,6 +4,15 @@ extern bool getmapguistate(vector<char> &names, float &cx, float &cy);
 extern void setmapguistate(const char *names, float cx, float cy);
 extern bool mapguiontop();
 extern bool mainmenuontop();
+// set by the game: every press and release of a movement key (forward, backward, left, right, up,
+// down), also while input is locked and the player doesn't take it
+extern void (*movekeyhook)(const char *name, bool down);
+namespace game
+{
+    // the free camera while it is on, else NULL; moves it by the time since the last call
+    extern physent *freecamera();
+    extern bool freecamactive();
+}
 
 // where the command running now came from, for tagging recorded input
 // INPUTSRC_RECORDER: found by the recorder (controls, GUI state, a setting the player changed);
@@ -16,6 +25,7 @@ extern int practicevisualizers;
 extern bool minimized;
 // a key, mouse or focus event as SDL delivered it, before the game handles it
 extern void simfastforward(int ms);
+extern float simdisplayalpha();
 // one tick of a player's movement on a copy of it, which doesn't collide with ignore; path gets every sub-step
 extern void simulatetick(physent *pl, physent *ignore, vector<vec> *path = NULL);
 // false: collisions test the map and its mapmodels only, not players, monsters or movables

@@ -29,7 +29,33 @@ namespace game
     static int chosenmode = 0;
     static vector<statspoint> points;
     static int pointsversion = -1, xaxis = XRUN, rangedays = 0;
-    static string closecmd = "";
+    static string closecmd = "", search = "";
+    enum { FIELD_SEARCH = 1 };
+    enum { MENU_WATCH = 1 };
+    static int confirmid = -1;      // the attempt whose dot was clicked, watched once confirmed
+    static string confirmlabel = "";
+    static vector<int> picked; // ids of the attempts chosen by dragging a box over their dots
+    static vector<int> preview; // what picked would become if the drag in progress ended now
+
+    struct pickstats { int n, fastest, median, average, slowest; };
+    static pickstats statsof(vector<int> &ids)
+    {
+        vector<int> t;
+        loopv(points) if(ids.find(points[i].id) >= 0) t.add(points[i].runtime);
+        pickstats s = { t.length(), 0, 0, 0, 0 };
+        if(t.empty()) return s;
+        t.sort();
+        int64_t sum = 0;
+        loopv(t) sum += t[i];
+        int mid = t.length()/2;
+        s.fastest = t[0];
+        s.slowest = t.last();
+        s.median = t.length()%2 ? t[mid] : (t[mid-1] + t[mid])/2;
+        s.average = int(sum/t.length());
+        return s;
+    }
+    static bool boxing = false, wasdown = false;
+    static float boxx = 0, boxy = 0;
 
     static int kindindex(const char *kind) { return !strcmp(kind, "flagrun") ? 0 : !strcmp(kind, "race") ? 1 : 2; }
 
@@ -42,6 +68,19 @@ namespace game
     }
 
     static const char *maplabel(const statsmapline &l) { return !strcmp(l.kind, "sp") ? runlabel(l.map) : l.map; }
+
+    // whether s contains text, ignoring case
+    static bool hascase(const char *s, const char *text)
+    {
+        int n = strlen(text);
+        for(; *s; s++)
+        {
+            int i = 0;
+            while(i < n && s[i] && tolower(uchar(s[i])) == tolower(uchar(text[i]))) i++;
+            if(i == n) return true;
+        }
+        return !n;
+    }
 
     static const char *hoursminutes(int64_t ms)
     {
@@ -85,6 +124,7 @@ namespace game
         copystring(chosenkind, l.kind);
         chosenmode = l.mode;
         pointsversion = -1;
+        picked.setsize(0);
     }
 
     static void buildorder()
@@ -94,9 +134,12 @@ namespace game
         {
             if(lines[i].finished <= 0) continue;
             if(kindfilter && kindindex(lines[i].kind) != kindfilter - 1) continue;
+            if(search[0] && !hascase(lines[i].map, search) && !hascase(maplabel(lines[i]), search)) continue;
             order.add(i);
         }
         order.sort(linebefore);
+        // stats map kind -1: the first mode played of that map and kind
+        if(chosenmode == -1) loopv(lines) if(!strcmp(lines[i].map, chosenmap) && !strcmp(lines[i].kind, chosenkind)) { chosenmode = lines[i].mode; break; }
         bool found = false;
         loopv(order) if(chosen(lines[order[i]])) { found = true; break; }
         if(!found)
@@ -217,6 +260,27 @@ namespace game
         plotscale sc = { L, R, T, B, x0, x1, ymin, ymax };
 #define X(v) sc.x(v)
 #define Y(v) sc.y(v)
+        // a drag may start anywhere on the chart, axis labels included, so dots on the edges are easy to box
+        box plot(area.x - pt(6), area.y - pt(16), area.w + pt(16), area.h + pt(28));
+        float mx = sbui::mousex(), my = sbui::mousey();
+        bool down = sbui::mousedown();
+        if(down && !wasdown && plot.contains(mx, my) && !sbui::menuopen()) { boxing = true; boxx = mx; boxy = my; }
+        wasdown = down;
+        bool dragged = boxing && (fabs(mx - boxx) > pt(6) || fabs(my - boxy) > pt(6)), adding = (SDL_GetModState() & KMOD_SHIFT) != 0;
+        float bx0 = clamp(min(boxx, mx), plot.x, plot.x + plot.w), bx1 = clamp(max(boxx, mx), plot.x, plot.x + plot.w),
+              by0 = clamp(min(boxy, my), plot.y, plot.y + plot.h), by1 = clamp(max(boxy, my), plot.y, plot.y + plot.h);
+        if(dragged)
+        {
+            preview.setsize(0);
+            if(adding) loopv(picked) preview.add(picked[i]);
+            loopv(shown)
+            {
+                const statspoint &p = points[shown[i]];
+                float x = X(xaxis == XRUN ? shown[i] + 1 : p.date), y = p.runtime > ymax ? T : Y(p.runtime);
+                if(p.replay && x >= bx0 && x <= bx1 && y >= by0 && y <= by1 && preview.find(p.id) < 0) preview.add(p.id);
+            }
+        }
+        vector<int> &outlined = dragged ? preview : picked;
         loopk(5)
         {
             float v = ymin + (ymax - ymin)*k/4, y = Y(v);
@@ -266,11 +330,63 @@ namespace game
                 sbui::fill(box(x - r - pt(1.5f), y - r - pt(1.5f), 2*r + pt(3), 2*r + pt(3)), CARD, 255, r + pt(1.5f));
                 sbui::fill(box(x - r, y - r, 2*r, 2*r), pb ? GREEN : colour, 255, r);
             }
-            box hb(x - pt(7), (p.runtime > ymax ? T : Y(p.runtime)) - pt(7), pt(14), pt(14));
+            float dy = p.runtime > ymax ? T : Y(p.runtime);
+            if(outlined.find(p.id) >= 0) sbui::outline(box(x - r - pt(3), dy - r - pt(3), 2*r + pt(6), 2*r + pt(6)), max(pt(2), 1.0f), 0xFFFFFF, 255, r + pt(3));
+            box hb(x - pt(7), dy - pt(7), pt(14), pt(14));
             if(sbui::hovered(hb)) hit = i;
-            if(sbui::clicked(hb) && p.replay) formatstring(closecmd, "statsplayid %d", p.id);
+            if(sbui::clicked(hb) && p.replay && !dragged && !adding)
+            {
+                confirmid = p.id;
+                formatstring(confirmlabel, "watch %s", formatruntime(p.runtime));
+                sbui::openmenu(MENU_WATCH, x + pt(10), dy + pt(10));
+            }
         }
-        if(hit >= 0)
+        if(dragged)
+        {
+            box sel(bx0, by0, bx1 - bx0, by1 - by0);
+            sbui::fill(sel, PINK, 40, pt(4));
+            sbui::outline(sel, max(pt(2), 1.0f), PINK, 255, pt(4));
+
+            // the selection's numbers beside the cursor
+            pickstats st = statsof(preview);
+            string lines[5];
+            int nl = 1;
+            formatstring(lines[0], "%d %s", st.n, st.n == 1 ? "run" : "runs");
+            if(st.n >= 2)
+            {
+                formatstring(lines[1], "fastest  %s", formatruntime(st.fastest));
+                formatstring(lines[2], "median  %s", formatruntime(st.median));
+                formatstring(lines[3], "average  %s", formatruntime(st.average));
+                formatstring(lines[4], "slowest  %s", formatruntime(st.slowest));
+                nl = 5;
+            }
+            else if(st.n == 1) { concformatstring(lines[0], "  %s", formatruntime(st.fastest)); }
+            float tw = 0, lh = pt(20), pad = pt(10);
+            loopi(nl) tw = max(tw, sbui::textwidth(lines[i], pt(14)));
+            box tip(mx + pt(18), my + pt(18), tw + 2*pad, nl*lh + 2*pad - pt(4));
+            if(tip.x + tip.w > area.x + area.w) tip.x = mx - pt(18) - tip.w;
+            if(tip.y + tip.h > area.y + area.h) tip.y = my - pt(18) - tip.h;
+            sbui::fill(tip, 0x0B0D12, 235, pt(8));
+            loopi(nl) sbui::text(lines[i], tip.x + pad, tip.y + pad - pt(2) + i*lh, pt(14), i ? (i == 1 ? GREEN : TEXT) : 0xFFFFFF);
+        }
+        // a drag picks the dots in its box; with shift it adds them, and a click toggles one
+        if(boxing && !down)
+        {
+            boxing = false;
+            if(!adding && (dragged || hit < 0)) picked.setsize(0);
+            if(dragged) loopv(shown)
+            {
+                const statspoint &p = points[shown[i]];
+                float x = X(xaxis == XRUN ? shown[i] + 1 : p.date), y = p.runtime > ymax ? T : Y(p.runtime);
+                if(p.replay && x >= bx0 && x <= bx1 && y >= by0 && y <= by1 && picked.find(p.id) < 0) picked.add(p.id);
+            }
+            else if(adding && hit >= 0 && points[shown[hit]].replay)
+            {
+                int id = points[shown[hit]].id, k = picked.find(id);
+                if(k >= 0) picked.remove(k); else picked.add(id);
+            }
+        }
+        if(hit >= 0 && !dragged)
         {
             const statspoint &p = points[shown[hit]];
             float x = X(xaxis == XRUN ? shown[hit] + 1 : p.date);
@@ -293,9 +409,27 @@ namespace game
         loadpoints();
         int ki = kindindex(l->kind);
         float y = area.y;
-        sbui::text(maplabel(*l), area.x, y - pt(4), pt(30), 0xFFFFFF, 255, area.w - pt(200));
+        float bw = sbui::textwidth("map page", pt(16)) + pt(56), ww = 0;
+        if(picked.length())
+        {
+            defformatstring(label, "watch %d", picked.length());
+            ww = sbui::textwidth(label, pt(16)) + pt(56);
+            if(sbui::iconbutton(box(area.x + area.w - bw - pt(12) - ww, y, ww, pt(40)), "play", label, pt(16), CHOSEN, 0xFFFFFF, 0xA3385A))
+            {
+                vector<char> cmd;
+                const char *head = "statsblob [";
+                cmd.put(head, strlen(head));
+                loopv(picked) { defformatstring(id, "%d ", picked[i]); cmd.put(id, strlen(id)); }
+                cmd.add(']');
+                cmd.add('\0');
+                picked.setsize(0);
+                sbui::closeandrun(cmd.getbuf());
+                return;
+            }
+            ww += pt(12);
+        }
+        sbui::text(maplabel(*l), area.x, y - pt(4), pt(30), 0xFFFFFF, 255, area.w - bw - ww - pt(16));
         sbui::text(kindlabel(*l), area.x, y + pt(34), pt(15), SUBTEXT);
-        float bw = sbui::textwidth("map page", pt(16)) + pt(56);
         if(sbui::iconbutton(box(area.x + area.w - bw, y, bw, pt(40)), "map", "map page", pt(16), CONTROL, TEXT, CONTROLHOVER))
         {
             const char *k = !strcmp(l->kind, "sp") ? "campaign" : l->kind;
@@ -304,14 +438,29 @@ namespace game
             return;
         }
         y += pt(64);
-        int avg = 0, n = 0;
-        for(int i = points.length() - 1; i >= 0 && n < 10; i--, n++) avg += points[i].runtime;
-        float tw = (area.w - 3*pt(10))/4, th = pt(64);
-        drawtile(box(area.x, y, tw, th), "PB", l->pb > 0 ? formatruntime(l->pb) : "-", l->pb > 0 ? GREEN : DIM);
-        drawtile(box(area.x + (tw + pt(10)), y, tw, th), "avg of 10", n ? formatruntime(avg/n) : "-", n ? TEXT : DIM);
-        defformatstring(f, "%d / %d", l->finished, l->runs);
-        drawtile(box(area.x + 2*(tw + pt(10)), y, tw, th), "finished", f, TEXT);
-        drawtile(box(area.x + 3*(tw + pt(10)), y, tw, th), "time played", hoursminutes(l->playedms), TEXT);
+        float th = pt(64);
+        pickstats st = statsof(picked);
+        if(st.n >= 2)
+        {
+            float tw = (area.w - 4*pt(10))/5;
+            defformatstring(count, "%d", st.n);
+            drawtile(box(area.x, y, tw, th), "selected", count, TEXT);
+            drawtile(box(area.x + (tw + pt(10)), y, tw, th), "fastest", formatruntime(st.fastest), GREEN);
+            drawtile(box(area.x + 2*(tw + pt(10)), y, tw, th), "median", formatruntime(st.median), TEXT);
+            drawtile(box(area.x + 3*(tw + pt(10)), y, tw, th), "average", formatruntime(st.average), TEXT);
+            drawtile(box(area.x + 4*(tw + pt(10)), y, tw, th), "slowest", formatruntime(st.slowest), TEXT);
+        }
+        else
+        {
+            int avg = 0, n = 0;
+            for(int i = points.length() - 1; i >= 0 && n < 10; i--, n++) avg += points[i].runtime;
+            float tw = (area.w - 3*pt(10))/4;
+            drawtile(box(area.x, y, tw, th), "PB", l->pb > 0 ? formatruntime(l->pb) : "-", l->pb > 0 ? GREEN : DIM);
+            drawtile(box(area.x + (tw + pt(10)), y, tw, th), "avg of 10", n ? formatruntime(avg/n) : "-", n ? TEXT : DIM);
+            defformatstring(f, "%d / %d", l->finished, l->runs);
+            drawtile(box(area.x + 2*(tw + pt(10)), y, tw, th), "finished", f, TEXT);
+            drawtile(box(area.x + 3*(tw + pt(10)), y, tw, th), "time played", hoursminutes(l->playedms), TEXT);
+        }
         y += th + pt(12);
         box card(area.x, y, area.w, area.y + area.h - y);
         sbui::fill(card, CARD, 255, pt(12));
@@ -363,10 +512,20 @@ namespace game
         }
         int hit = sbui::tabs(tb, 4, kindtabs, kindtabicons, kindfilter, pt(17), max(pt(2), 1.0f));
         if(hit >= 0 && hit != kindfilter) { kindfilter = hit; buildorder(); }
+        float sx = tx + pt(24), sw = min(pt(300), w - pad - cw - pt(8) - pt(50) - sx);
+        if(sw > pt(100))
+        {
+            sbui::icon("search", sx, pt(39), pt(18), TEXT);
+            sx += pt(30);
+            if(sbui::textfield(FIELD_SEARCH, box(sx, pt(27), sw - pt(30), pt(42)), search, sizeof(search), "map", pt(17), sbui::FIELD_KEEPFOCUS)) buildorder();
+            if(search[0] && sbui::iconbutton(box(sx + sw - pt(24), pt(27), pt(42), pt(42)), "x", "", pt(17), CONTROL, TEXT, CONTROLHOVER)) { search[0] = '\0'; buildorder(); }
+        }
         sbui::fill(box(0, barh, w, pt(2)), PINK);
         float top = barh + pt(2) + pt(16), lw = min(pt(520), (w - 2*pad)*0.42f);
         drawlist(box(pad, top, lw, h - top - pt(20)));
         drawdetail(box(pad + lw + pt(16), top, w - 2*pad - lw - pt(16), h - top - pt(20)));
+        const char *items[] = { confirmlabel };
+        if(sbui::menu(MENU_WATCH, items, 1, pt(17)) == 0) formatstring(closecmd, "statsplayid %d", confirmid);
         if(closecmd[0])
         {
             string cmd;
@@ -374,6 +533,13 @@ namespace game
             closecmd[0] = '\0';
             sbui::closeandrun(cmd);
         }
+    }
+
+    static bool statsback()
+    {
+        if(picked.length()) { picked.setsize(0); return true; }
+        if(search[0]) { search[0] = '\0'; buildorder(); return true; }
+        return false;
     }
 
     // stats: toggles the screen; stats map kind mode: opens it on that map
@@ -388,6 +554,7 @@ namespace game
             copystring(chosenkind, kind);
             chosenmode = mode;
             kindfilter = 0;
+            search[0] = '\0';
         }
         loadedversion = pointsversion = -1;
         if(!isopen) sbui::openscreen("stats");
@@ -396,6 +563,6 @@ namespace game
 
     static struct statsregister
     {
-        statsregister() { sbui::addscreen("stats", drawstats); }
+        statsregister() { sbui::addscreen("stats", drawstats, statsback); }
     } statsregistered;
 }

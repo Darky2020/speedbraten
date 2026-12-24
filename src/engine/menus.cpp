@@ -888,6 +888,8 @@ void g3d_mainmenu()
 {
     if(!guistack.empty()) 
     {   
+        // the followed player's map GUIs stay open for their input, but the free camera shows the world
+        if(guistack.last()->mapgui && game::freecamactive()) return;
         extern int usegui2d;
         if(!mainmenu && !usegui2d && camera1->o.dist(menupos) > menuautoclose) cleargui();
         else g3d_addgui(guistack.last(), menupos, GUI_2D | GUI_FOLLOW);

@@ -164,6 +164,7 @@ CLIENT_OBJS= \
 	fpsgame/replayfile.o \
 	fpsgame/hub.o \
 	fpsgame/spectate.o \
+	fpsgame/freecam.o \
 	fpsgame/savestate.o \
 	fpsgame/stats.o \
 	fpsgame/ghost.o \
@@ -685,6 +686,10 @@ fpsgame/spectate.o: fpsgame/game.h shared/cube.h shared/tools.h shared/geom.h
 fpsgame/spectate.o: shared/ents.h shared/command.h shared/glexts.h
 fpsgame/spectate.o: shared/glemu.h shared/iengine.h shared/igame.h fpsgame/ai.h
 fpsgame/spectate.o: fpsgame/inputs.h
+fpsgame/freecam.o: fpsgame/game.h shared/cube.h shared/tools.h shared/geom.h
+fpsgame/freecam.o: shared/ents.h shared/command.h shared/glexts.h
+fpsgame/freecam.o: shared/glemu.h shared/iengine.h shared/igame.h fpsgame/ai.h
+fpsgame/freecam.o: fpsgame/inputs.h
 fpsgame/runtimer.o: fpsgame/game.h shared/cube.h shared/tools.h shared/geom.h
 fpsgame/runtimer.o: shared/ents.h shared/command.h shared/glexts.h
 fpsgame/runtimer.o: shared/glemu.h shared/iengine.h shared/igame.h fpsgame/ai.h

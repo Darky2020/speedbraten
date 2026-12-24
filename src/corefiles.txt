@@ -49,6 +49,7 @@ fpsgame/sbgame.h
 fpsgame/serverstate.h
 fpsgame/spawns.cpp
 fpsgame/spectate.cpp
+fpsgame/freecam.cpp
 fpsgame/speedometer.cpp
 fpsgame/splits.cpp
 fpsgame/stats.cpp

@@ -97,6 +97,8 @@ extern void splitentityused(int n, fpsent *d, bool teleport);
 extern void rendersplitzones();
 extern void drawsplits(int w, int h);
 extern void renderghost(bool mainpass);
+// watches the fastest of these finished replays with the others drawn as ghosts on its clock
+extern void blobwatch(const vector<const char *> &files);
 extern void snapruntimer(snapio &s);
 extern void snapspawns(snapio &s);
 extern void resetspawns(snapio &s);
@@ -184,7 +186,7 @@ struct hubcardinfo
     uint id;
     const char *name, *map, *kind, *mode, *server, *following;
     int lobbysize, away, ms, best, pb; // away: AWAY_ flags; best, pb: -1 none
-    bool me, inmylobby, playing, running, canplayalong, canspectate;
+    bool me, inmylobby, playing, replay, running, canplayalong, canspectate;
 };
 extern void hubcardlist(vector<hubcardinfo> &out);
 // the maps screen's view of the hub's maps and board summary (hub.cpp)

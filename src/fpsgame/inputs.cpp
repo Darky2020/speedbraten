@@ -37,7 +37,7 @@ namespace game
     // A replay the player opened to watch (from the replay list or the stats) can be paused, moved
     // back and forth and restarted, and it holds on its last frame until the player leaves it.
     MOD(VARP, replayseekstep, 1, 5, 60);
-    MOD(VARP, replayfastspeed, 2, 4, 20); // while space is held
+    MOD(VARP, replayfastspeed, 2, 4, 20); // while F is held
     MOD(VARP, replayviewhud, 0, 1, 1);
     MOD(VARP, replayviewkeys, 0, 1, 1); // the line of keys under it
     static bool replayviewing = false, replayviewpaused = false, replayviewfast = false, replayviewslow = false, replayreturnui = false;
@@ -813,6 +813,8 @@ namespace game
     VARP(replayrenderinputs, 0, 1, 1);
     VARP(replayrenderbar, 0, 1, 1);
     VARP(replayrenderghosts, 0, 1, 1);
+    VARP(replayrendercampath, 0, 1, 1); // draw from the replay's camera path when it has one
+    VARP(replayrenderpathwait, 0, 1, 1); // 1: the video goes on until the camera path ends
     VARP(replayrenderconsole, 0, 0, 1);
     // the run's player, date, witness verdict and client in the console at the finish
     VARP(replayrenderinfo, 0, 1, 1);
@@ -823,7 +825,11 @@ namespace game
     static int replayendtick()
     {
         int ticks = replaycur().ticks;
-        if(renderbusy() && replayattempt == replaydata.attempts.length()-1) ticks += replayrendertail*1000/SIMTICK;
+        if(renderbusy() && replayattempt == replaydata.attempts.length()-1)
+        {
+            int pathend = replayrenderpathwait && campathplaying() ? int(ceilf(campathend(replayattempt))) : -1;
+            ticks = max(ticks + replayrendertail*1000/SIMTICK, pathend);
+        }
         return ticks;
     }
 
@@ -833,6 +839,15 @@ namespace game
     }
 
     static bool replayviewhold() { return replayviewing && (replayviewpaused || replayviewended()); }
+    bool replayviewon() { return replayviewing; }
+
+    // how fast time passes in the replay viewer, also once the replay has ended: 0 while paused
+    static float replayviewrate()
+    {
+        if(!replayviewing || replayviewpaused) return 0;
+        if(replayviewfast) return replayfastspeed;
+        return replayviewslow ? 0.5f : 1;
+    }
 
     static void clearviewstates() { viewstates.deletecontents(); }
 
@@ -890,21 +905,25 @@ namespace game
     static const viewstate *seekstate = NULL;
     static bool restoreseekstate() { return seekstate && restorestate(const_cast<vector<uchar> &>(seekstate->state)); }
 
-    // at a tick boundary: the move back that seekreplay asked for, and the states that make it possible
+    // at a tick boundary: the move back that seekreplay asked for
+    static void applyseek()
+    {
+        if(replayseektarget < 0) return;
+        int target = replayseektarget;
+        replayseektarget = -1;
+        seekstate = NULL;
+        loopvrev(viewstates) if(viewstates[i]->attempt == replayattempt && viewstates[i]->tick <= target) { seekstate = viewstates[i]; break; }
+        if(seekstate && inputreplayfromstate(restoreseekstate)) simfastforward((target - curtick)*SIMTICK);
+        seekstate = NULL;
+    }
+
+    // at a tick boundary: seeks, and the states that make them possible
     static void runviewops()
     {
         if(!replayviewing) return;
         if(!replaying && !replaypending) { stopviewing(); return; }
         if(!replaying) return;
-        if(replayseektarget >= 0)
-        {
-            int target = replayseektarget;
-            replayseektarget = -1;
-            seekstate = NULL;
-            loopvrev(viewstates) if(viewstates[i]->attempt == replayattempt && viewstates[i]->tick <= target) { seekstate = viewstates[i]; break; }
-            if(seekstate && inputreplayfromstate(restoreseekstate)) simfastforward((target - curtick)*SIMTICK);
-            seekstate = NULL;
-        }
+        applyseek();
         bool have = false;
         loopv(viewstates) if(viewstates[i]->attempt == replayattempt) { have = true; break; }
         if(have && curtick % (5000/SIMTICK)) return;
@@ -926,7 +945,11 @@ namespace game
             if(replayattempt == replaydata.attempts.length()-1) ticks = min(ticks, replaycur().ticks - curtick);
             simfastforward(ticks*SIMTICK);
         }
-        else replayseektarget = max(curtick + ticks, 0);
+        else
+        {
+            replayseektarget = max(curtick + ticks, 0);
+            if(replayviewended()) applyseek(); // no tick runs while the ended replay holds
+        }
     }
 
     // replayrender's passes; the replay view's keys are off while one runs
@@ -997,23 +1020,35 @@ namespace game
     // the keys the replay view uses, which then don't run their binds
     bool replayviewtakes(int code)
     {
+        if((code == -4 || code == -5) && freecamactive()) return true;
+        if(code == -1 && (freecamactive() || freecamleftnow())) return true;
+        if(code == SDLK_SPACE && spectating()) return true;
         if(!replayviewing) return false;
         switch(code)
         {
-            case SDLK_SPACE: case SDLK_LSHIFT: case SDLK_RSHIFT: case SDLK_p: case SDLK_r: case SDLK_i: case SDLK_v:
-            case SDLK_LEFT: case SDLK_RIGHT: case SDLK_BACKSPACE:
+            case SDLK_SPACE: case SDLK_f: case SDLK_LSHIFT: case SDLK_RSHIFT: case SDLK_p: case SDLK_r: case SDLK_i: case SDLK_v:
+            case SDLK_LEFT: case SDLK_RIGHT: case SDLK_BACKSPACE: case SDLK_c: case SDLK_x:
                 return true;
+            case SDLK_o: return renderstate == RENDER_DONE;
         }
         return false;
     }
 
     static void replayviewkey(int keycode)
     {
+        if(renderstate == RENDER_DONE && keycode == SDLK_o)
+        {
+            defformatstring(cmd, "osrevealfile %s", escapestring(movielastname()));
+            execute(cmd);
+            return;
+        }
         if(renderbusy() && keycode != SDLK_BACKSPACE) return;
         switch(keycode)
         {
-            case SDLK_p: if(replaying && !replayviewended()) replayviewpaused = !replayviewpaused; break;
+            case SDLK_p: if(replaying) replayviewpaused = !replayviewpaused; break;
             case SDLK_r: restartreplayview(); break;
+            case SDLK_c: campathrecord(); break;
+            case SDLK_x: campathplay(!campathplaying()); break;
             case SDLK_LEFT: seekreplay(-replayseekstep); break;
             case SDLK_RIGHT: seekreplay(replayseekstep); break;
             case SDLK_BACKSPACE: leavereplayview(); break;
@@ -1022,9 +1057,12 @@ namespace game
         }
     }
 
-    // the extra game time a held space adds to a frame of us microseconds
+    // the extra game time a held F adds to a frame of us microseconds
+    static float replayafter = 0; // ticks shown since a watched replay ended and held its last frame
+
     static void replayfastframe(int us)
     {
+        replayafter = replayviewended() ? replayafter + us/1000.0f*replayviewrate()/SIMTICK : 0;
         simspeedpercent = replayviewing && replayviewslow && !replayviewfast && replaying ? 50 : 100;
         if(!replayviewing || !replayviewfast || !replaying || replayviewhold()) { replayfastrest = 0; return; }
         replayfastrest += int(min((long long)us*(replayfastspeed-1)/1000, 1000LL));
@@ -1085,6 +1123,7 @@ namespace game
         renderfps = clamp(fps > 0 ? fps : replayrenderfps, 1, 1000);
         if(!movierender(movie, renderfps, w, h, true)) { conoutf(CON_ERROR, "could not render %s", movie); return; }
         viewinputrun(run, file);
+        if(replayrendercampath && campathhave()) campathplay(true);
         renderstate = RENDER_VIDEOWAIT;
         renderviewinputs = replayinputs;
         renderviewhud = replayviewhud;
@@ -1184,7 +1223,7 @@ namespace game
         else if(renderstate == RENDER_DONE)
         {
             defformatstring(label, "saved %s", movielastname());
-            movieprogress(label, -1, "Backspace: leave replay");
+            movieprogress(label, -1, "O: show file   Backspace: leave replay");
         }
         else
         {
@@ -1200,35 +1239,50 @@ namespace game
     {
         if(!replayviewing || !replayviewhud || !replaying) return;
         int ticks = replaycur().ticks, t = min(curtick, ticks);
-        string pos, state, keys;
+        string pos, state, keys[3];
         formatstring(pos, "%d:%04.1f / %d:%04.1f", t*SIMTICK/60000, (t*SIMTICK%60000)/1000.0f, ticks*SIMTICK/60000, (ticks*SIMTICK%60000)/1000.0f);
         if(replaydata.attempts.length() > 1) concformatstring(pos, "  (map %d of %d)", replayattempt+1, replaydata.attempts.length());
-        if(replayviewended()) copystring(state, "\f3ended");
+        if(campathrecording()) copystring(state, replayviewpaused ? "\f3recording, paused" : "\f3recording");
         else if(replayviewpaused) copystring(state, "\f2paused");
+        else if(replayviewended()) copystring(state, "\f3ended");
         else if(replayviewfast) formatstring(state, "\f0x%d", replayfastspeed);
         else if(replayviewslow) copystring(state, "\f0x0.5");
         else copystring(state, "\f7playing");
-        formatstring(keys, "\f7P %s   \f7left/right %ds   \f7hold space x%d   \f7hold shift x0.5   \f7I inputs   \f7R restart   %s\f7Backspace leave", replayviewpaused ? "play" : "pause", replayseekstep, replayfastspeed, replayviewfile[0] ? "\f7V video   " : "");
+        formatstring(keys[0], "\f7P %s   \f7left/right %ds   \f7hold F x%d   \f7hold shift x0.5", replayviewpaused ? "play" : "pause", replayseekstep, replayfastspeed);
+        formatstring(keys[1], "\f7I inputs   \f7R restart   %s\f7Backspace leave", replayviewfile[0] ? "\f7V video   " : "");
+        formatstring(keys[2], "%s%s%s", freecamactive() ? "\f7click follow   " : "", campathrecording() ? "\f3C stop recording" : "\f7C record camera path",
+                     campathhave() ? (campathplaying() ? "   \f7X path off" : "   \f7X play path") : "");
         defformatstring(line, "\f7replay %s   %s", pos, state);
         const float scale = 0.4f;
-        int lw = 0, lh = 0, kw = 0, kh = 0;
+        int lw = 0, lh = 0;
         text_bounds(line, lw, lh);
-        text_bounds(keys, kw, kh);
         pushhudmatrix();
         hudmatrix.scale(scale, scale, 1);
         flushhudmatrix();
-        int y = int(h*0.78f/scale) - lh;
+        bool showkeys = replayviewkeys && !renderbusy();
+        int y = int(h*0.78f/scale) - lh*(showkeys ? 4 : 1);
         draw_text(line, int(w/2.0f/scale - lw/2.0f), y, 255, 255, 255, 230);
-        if(replayviewkeys && !renderbusy()) draw_text(keys, int(w/2.0f/scale - kw/2.0f), y + lh, 255, 255, 255, 170);
+        if(showkeys) loopi(3)
+        {
+            int kw = 0, kh = 0;
+            text_bounds(keys[i], kw, kh);
+            draw_text(keys[i], int(w/2.0f/scale - kw/2.0f), y + lh*(i+1), 255, 255, 255, 170);
+        }
         pophudmatrix();
     }
 
     ICOMMAND(replayfast, "i", (int *on), replayviewfast = replayviewing && *on != 0);
-    ICOMMAND(replaypause, "", (), { if(replayviewing && replaying && !replayviewended()) replayviewpaused = !replayviewpaused; });
+    ICOMMAND(replaypause, "", (), { if(replayviewing && replaying) replayviewpaused = !replayviewpaused; });
     ICOMMAND(replayseek, "i", (int *seconds), seekreplay(*seconds));
     ICOMMAND(replayrestart, "", (), restartreplayview());
     ICOMMAND(replayleave, "", (), leavereplayview());
     ICOMMAND(replayviewing, "", (), intret(replayviewing ? 1 : 0));
+    float replayviewclock()
+    {
+        if(!replaying) return -1;
+        if(replayviewended()) return curtick + replayafter;
+        return max(curtick - 1 + simdisplayalpha(), 0.0f);
+    }
     ICOMMAND(replaytick, "", (), intret(replaying ? curtick : -1));
     ICOMMAND(replayticks, "", (), intret(replaying ? replaycur().ticks : -1));
 
@@ -1260,6 +1314,8 @@ namespace game
     // the settings after the last frame that ran a tick, and the ticks recorded this frame
     static int framesettings[NUMSIMSETTINGS], frameticks = 0;
     static bool settingsforced = false;
+    // during playback: the settings when the last frame's ticks ended, and the ticks run this frame
+    static int playsettings[NUMSIMSETTINGS], playframeticks = 0;
 
     static int findsetting(const char *name)
     {
@@ -1307,6 +1363,35 @@ namespace game
             if(k >= 0) cursettings[k] = a.settings[i].value;
         }
         applysettings();
+        readsettings(playsettings);
+    }
+
+    // a setting that differs from playsettings at the first tick of a frame was changed by the
+    // player (console, menu) since the last ticks; it becomes their own value
+    static void takeplayersettings()
+    {
+        loopi(NUMSIMSETTINGS)
+        {
+            int val = getsetting(i);
+            if(val != playsettings[i]) usersettings[i] = playsettings[i] = val;
+        }
+    }
+
+    // the player's own value of a recorded setting, also while a replay plays with the recorded one
+    int ownsetting(const char *name)
+    {
+        int i = findsetting(name);
+        if(i < 0) return 0;
+        if(settingsforced && getsetting(i) == playsettings[i]) return usersettings[i];
+        return getsetting(i);
+    }
+    void setownsetting(const char *name, int val)
+    {
+        int i = findsetting(name);
+        if(i < 0) return;
+        if(!settingsforced) { setsetting(i, val); return; }
+        ident *id = getident(simsettings[i]);
+        if(id && id->type == ID_VAR) usersettings[i] = clamp(val, id->minval, id->maxval);
     }
 
     static void restoresettings()
@@ -1626,6 +1711,7 @@ namespace game
             if(curtick == 1 && a.files.length()) checkdatafiles(a.files);
             // mirrors the recording: setting changes come first in a tick, and changes made
             // by the tick's own input are not events
+            if(settingsforced && !playframeticks++) takeplayersettings();
             while(replaypos < a.events.length() && a.events[replaypos].tick <= curtick && a.events[replaypos].type == INPUT_SETTING)
                 applyevent(a.events[replaypos++]);
             if(settingsforced) applysettings();
@@ -1972,10 +2058,16 @@ namespace game
         {
             bool shift = e.keycode == SDLK_LSHIFT || e.keycode == SDLK_RSHIFT;
             if(renderbusy()) replayviewfast = replayviewslow = false;
-            if(e.kind == rawevent::KEYDOWN && e.keycode == SDLK_SPACE) replayviewfast = !renderbusy();
-            else if((e.kind == rawevent::KEYUP && e.keycode == SDLK_SPACE) || e.kind == rawevent::FOCUS) replayviewfast = replayviewslow = false;
+            if(e.kind == rawevent::KEYDOWN && e.keycode == SDLK_f) replayviewfast = !renderbusy();
+            else if((e.kind == rawevent::KEYUP && e.keycode == SDLK_f) || e.kind == rawevent::FOCUS) replayviewfast = replayviewslow = false;
             else if(shift) replayviewslow = e.kind == rawevent::KEYDOWN && !renderbusy();
             else if(e.kind == rawevent::KEYDOWN) replayviewkey(e.keycode);
+        }
+        if(!(e.flags&rawevent::TEXT) && (replayviewing || spectating()))
+        {
+            if(e.kind == rawevent::KEYDOWN && e.keycode == SDLK_SPACE && !(e.flags&rawevent::REPEAT) && !renderbusy()) freecamenter();
+            else if(e.kind == rawevent::BUTTONDOWN && e.code == SDL_BUTTON_LEFT && freecamactive()) freecamleave();
+            else if(e.kind == rawevent::WHEEL && e.dy && freecamactive()) freecamspeedstep(e.dy > 0 ? 1 : -1);
         }
         if(!simticking || replaying || recordingoff || recording.attempts.empty() || !connected) return;
         rawevent &r = recording.last().raw.add(e);
@@ -2010,6 +2102,7 @@ namespace game
 
     void frametimed(int us, int ticks, bool drawn)
     {
+        sbui::flushdeferred();
         syncrunnername();
         replayrenderframe();
         replayfastframe(us);
@@ -2021,6 +2114,8 @@ namespace game
         int aids = tellsframe(us);
         if(frameticks) readsettings(framesettings);
         frameticks = 0;
+        if(playframeticks) readsettings(playsettings);
+        playframeticks = 0;
         if(replaying || recordingoff || recording.attempts.empty() || !connected) return;
         inputattempt &a = recording.last();
         markaids(a, max(curtick, 0) + 1, aids);

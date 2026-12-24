@@ -151,6 +151,8 @@ namespace sbui
         delete[] cmd;
     }
     COMMANDN(sbuirundeferred, rundeferred, "");
+    // the sleeps above wait while a watched replay holds its simulation; the game runs this every frame
+    void flushdeferred() { for(int n = deferred.length(); n > 0 && deferred.length(); n--) rundeferred(); }
 
     static int curtoastlevel = TOAST_NONE;
     toastscope::toastscope(int level) : old(curtoastlevel) { curtoastlevel = max(curtoastlevel, level); }

@@ -1086,7 +1086,8 @@ namespace game
     static void sendstatus()
     {
         int state = clientmap[0] ? HUBSTATE_PLAYING : HUBSTATE_MENU, mode = clientmap[0] ? gamemode : 0;
-        const char *kind = runkind();
+        // the kind "replay": watching a replay file, which the hub passes on like any kind
+        const char *kind = replayviewon() ? "replay" : runkind();
         if(state == hubsentstate && mode == hubsentmode && !strcmp(clientmap, hubsentmap) && !strcmp(kind, hubsentkind)) return;
         vector<uchar> p;
         sbr2::byteswriter w(p);
@@ -2383,15 +2384,17 @@ namespace game
             c.me = p->id == hubmyid;
             c.inmylobby = mine && l == mine && !c.me;
             c.playing = p->state != HUBSTATE_MENU;
+            c.replay = c.playing && !strcmp(p->kind, "replay");
             c.away = p->away;
             c.running = p->running;
             c.ms = p->ms;
-            if(c.me && !spectating()) c.ms = runtimerticks(c.running)*SIMTICK;
+            if(c.replay) { c.running = false; c.ms = 0; }
+            else if(c.me && !spectating()) c.ms = runtimerticks(c.running)*SIMTICK;
             else if(c.running) c.ms += totalmillis - p->statat;
             c.best = p->best;
             c.pb = p->pb;
             c.canplayalong = p->lobby && !c.me && (!mine || p->lobby != mine->id || watching);
-            c.canspectate = c.playing && !c.me;
+            c.canspectate = c.playing && !c.replay && !c.me;
         }
     }
     bool hubinlobby() { return mylobby() != NULL; }
