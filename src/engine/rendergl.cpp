@@ -2225,6 +2225,8 @@ VAR(statrate, 1, 200, 1000);
 
 FVARP(conscale, 1e-3f, 0.33f, 1e3f);
 
+namespace game { extern void drawhubspectate(int conw, int conh, int fonth, int &roffset); }
+
 void gl_drawhud()
 {
     g3d_render();
@@ -2377,6 +2379,8 @@ void gl_drawhud()
                 draw_textf("ond:%d va:%d gl:%d(%d) oq:%d lm:%d rp:%d pvs:%d", FONTH/2, abovehud+FONTH, allocnodes*8, allocva, curstats[4], curstats[5], curstats[6], lightmaps.length(), curstats[7], getnumviewcells());
                 limitgui = abovehud;
             }
+
+            if(!editmode) game::drawhubspectate(conw, conh, FONTH, roffset);
 
             if(editmode)
             {

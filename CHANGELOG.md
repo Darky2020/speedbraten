@@ -5,6 +5,9 @@
 - Server browser: favourite servers in the wc-ng client too.
 - Shared replay file names spell accented and Cyrillic letters in ASCII instead of dropping them.
 - Vanilla and wc-ng clients: the main menu drops the old speedrun entry and the second campaign entry.
+- Vanilla and wc-ng clients: the main menu's name field shows your own name while watching a replay or spectating.
+- Vanilla and wc-ng clients: the speedbraten version shows at launch.
+- Vanilla and wc-ng clients: spectating a hub run shows the runner and how far behind you are, bottom right.
 
 ## v0.4.1
 

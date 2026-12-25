@@ -18,9 +18,9 @@ namespace game {
         }
     };
 
-    struct embeddedfile<721> gamehud_cfg = {
+    struct embeddedfile<640> gamehud_cfg = {
         "data/p1xbraten/gamehud.cfg.gz",
-        0x8cd3fb4b,
+        0x3cdb48db,
         {
             #include "../../data/p1xbraten/gamehud.cfg.gz.xxd"
         }

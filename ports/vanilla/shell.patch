@@ -580,7 +580,7 @@
  }
  
  COMMAND(quit, "");
-@@ -177,8 +196,13 @@
+@@ -177,11 +196,16 @@
      gle::end();
  }
  
@@ -591,11 +591,6 @@
 +#ifdef HEADLESS
 +    return;
 +#endif
-     if(!inbetweenframes && !force) return;
- 
-     if(!restore || force) stopsounds(); // stop sounds while loading
-@@ -181,7 +205,7 @@
- {
      if(!inbetweenframes && !force) return;
  
 -    if(!restore || force) stopsounds(); // stop sounds while loading
@@ -978,7 +973,7 @@
  }
  
  #if defined(WIN32) && !defined(_DEBUG) && !defined(__GNUC__)
-@@ -1163,7 +1345,17 @@
+@@ -1163,7 +1345,18 @@
      return max(millis, totalmillis);
  }
  
@@ -990,13 +985,14 @@
 +int inputsource = INPUTSRC_OTHER;
 +
 +_SVAR(speedbratenversion, speedbratenversion, "<git-dev>", IDF_READONLY);
++namespace game { extern void launchmessage(); }
 +
  VAR(numcpus, 1, 1, 16);
 +MOD(VARP, minimizedframes, 0, 0, 1);
  
  int main(int argc, char **argv)
  {
-@@ -1180,10 +1372,17 @@
+@@ -1180,10 +1373,17 @@
  
      int dedicated = 0;
      char *load = NULL, *initscript = NULL;
@@ -1014,7 +1010,7 @@
      // set log after home dir, but before anything else
      for(int i = 1; i<argc; i++) if(argv[i][0]=='-' && argv[i][1] == 'g')
      {
-@@ -1193,11 +1392,14 @@
+@@ -1193,11 +1393,14 @@
          break;
      }
      execfile("init.cfg", false);
@@ -1029,7 +1025,7 @@
              case 'r': /* compat, ignore */ break;
              case 'k':
              {
-@@ -1225,8 +1427,15 @@
+@@ -1225,8 +1428,15 @@
                  break;
              }
              case 'x': initscript = &argv[i][2]; break;
@@ -1045,7 +1041,7 @@
          else gameargs.add(argv[i]);
      }
      initing = NOT_INITING;
-@@ -1237,7 +1446,11 @@
+@@ -1237,7 +1447,11 @@
      {
          logoutf("init: sdl");
  
@@ -1057,7 +1053,7 @@
  
  #ifdef SDL_VIDEO_DRIVER_X11
          SDL_version version;
-@@ -1285,8 +1498,10 @@
+@@ -1285,8 +1499,10 @@
      camera1 = player = game::iterdynents(0);
      emptymap(0, true, NULL, false);
  
@@ -1068,16 +1064,17 @@
  
      logoutf("init: cfg");
      initing = INIT_LOAD;
-@@ -1299,6 +1514,8 @@
+@@ -1299,6 +1515,9 @@
      defformatstring(gamecfgname, "data/game_%s.cfg", game::gameident());
      execfile(gamecfgname);
      if(game::savedservers()) execfile(game::savedservers(), false);
 +    execfile("data/speedbraten/speedbraten.cfg");
++    game::launchmessage();
 +    execfile("data/speedbraten/mainmenu.cfg");
      
      identflags |= IDF_PERSIST;
      
-@@ -1307,6 +1524,7 @@
+@@ -1307,6 +1526,7 @@
          execfile(game::defaultconfig());
          writecfg(game::restoreconfig());
      }
@@ -1085,7 +1082,7 @@
      execfile(game::autoexec(), false);
  
      identflags &= ~IDF_PERSIST;
-@@ -1338,6 +1556,11 @@
+@@ -1338,6 +1558,11 @@
  
      if(initscript) execute(initscript);
  
@@ -1097,7 +1094,7 @@
      initmumble();
      resetfpshistory();
  
-@@ -1346,47 +1569,87 @@
+@@ -1346,47 +1571,87 @@
  
      for(;;)
      {
@@ -2316,7 +2313,13 @@
          damagedirs[i] = scale > 0 ? (pow(logscale, scale) - 1) / (logscale - 1) : 0;
      }
      if(dirs) gle::end();
-@@ -2178,10 +2210,12 @@
+@@ -2174,14 +2206,18 @@
+ 
+ FVARP(conscale, 1e-3f, 0.33f, 1e3f);
+ 
++namespace game { extern void drawhubspectate(int conw, int conh, int fonth, int &roffset); }
++
+ void gl_drawhud()
  {
      g3d_render();
  
@@ -2330,23 +2333,23 @@
      {
          glEnable(GL_DEPTH_TEST);
          glDepthMask(GL_FALSE);
-@@ -2193,6 +2227,15 @@
-         glDepthMask(GL_TRUE);
-         glDisable(GL_DEPTH_TEST);
-     }
+@@ -2190,6 +2226,15 @@
+ 
+         rendereditcursor();
+ 
++        glDepthMask(GL_TRUE);
++        glDisable(GL_DEPTH_TEST);
++    }
 +    else if(practicevisualizers && !hudhidden && !mainmenu)
 +    {
 +        glEnable(GL_DEPTH_TEST);
 +        glDepthMask(GL_FALSE);
 +        notextureshader->set();
 +        game::renderpractice();
-+        glDepthMask(GL_TRUE);
-+        glDisable(GL_DEPTH_TEST);
-+    }
- 
-     gettextres(w, h);
- 
-@@ -2236,7 +2279,8 @@
+         glDepthMask(GL_TRUE);
+         glDisable(GL_DEPTH_TEST);
+     }
+@@ -2236,7 +2281,8 @@
      hudshader->set();
  
      int conw = int(w/conscale), conh = int(h/conscale), abovehud = conh - FONTH, limitgui = abovehud;
@@ -2356,7 +2359,16 @@
      {
          if(!hidestats)
          {
-@@ -2345,6 +2389,7 @@
+@@ -2306,6 +2352,8 @@
+                 draw_textf("ond:%d va:%d gl:%d(%d) oq:%d lm:%d rp:%d pvs:%d", FONTH/2, abovehud+FONTH, allocnodes*8, allocva, curstats[4], curstats[5], curstats[6], lightmaps.length(), curstats[7], getnumviewcells());
+                 limitgui = abovehud;
+             }
++
++            if(!editmode) game::drawhubspectate(conw, conh, FONTH, roffset);
+ 
+             if(editmode)
+             {
+@@ -2345,6 +2393,7 @@
          {
              glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
              game::gameplayhud(w, h);
@@ -2364,7 +2376,7 @@
              limitgui = abovehud = min(abovehud, int(conh*game::abovegameplayhud(w, h)));
          }
  
-@@ -2354,7 +2399,7 @@
+@@ -2354,7 +2403,7 @@
      glDisable(GL_BLEND);
  
      g3d_limitscale((2*limitgui - conh) / float(conh));
@@ -2373,7 +2385,7 @@
  
      glEnable(GL_BLEND);
  
-@@ -2366,11 +2411,25 @@
+@@ -2366,11 +2415,25 @@
      flushhudmatrix();
      abovehud -= rendercommand(FONTH/2, abovehud - FONTH/2, conw-FONTH);
      extern int fullconsole;

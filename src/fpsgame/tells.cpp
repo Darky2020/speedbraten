@@ -271,6 +271,15 @@ namespace game
         result(text);
     });
 
+    // the line naming this build at launch: its release tag, or the commit of a development build
+    void launchmessage()
+    {
+        ident *id = getident(SPEEDBRATEN_VERSIONVAR);
+        const char *v = id && id->type == ID_SVAR ? *id->storage.s : "";
+        if(v[0] && v[0] != '<') conoutf("speedbraten %s", v);
+        else conoutf("speedbraten development build (%s%s)", SPEEDBRATEN_COMMIT, SPEEDBRATEN_DIRTY ? ", modified" : "");
+    }
+
     void tellsencode(const inputrun &r, const replayinfo &info, vector<runchunk *> &out)
     {
         const tellcounters &run = savinglife ? life : game::run;
