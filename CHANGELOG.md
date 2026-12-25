@@ -20,6 +20,7 @@
 - Practice visualizer: rocket and grenade paths and where they explode, for the held gun and shots in flight.
 - Map search: the clear button no longer covers close.
 - Map pages: the board is taller and scrolls, so every entry can be seen.
+- PB replays are marked keep automatically (Replays setting, on by default).
 - Practice visualizers: only clip, noclip, death, flags, race and campaign finishes are on by default.
 - The cursor of the new screens no longer shows a black square on installs whose cursor image has no transparency.
 

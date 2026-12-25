@@ -185,6 +185,7 @@ namespace game
         ROW(G_CONTROLS, "Screen keys", "HUD editor", C_KEYS, "hudedit", 0, NULL, "hud layout move bind", "Opens and closes the HUD editor."),
 
         ROW(G_REPLAYS, "Saving", "Save replays automatically", C_TOGGLE, "replayautosave", 0, NULL, "demo record", "Every run is saved as a replay."),
+        ROW(G_REPLAYS, "Saving", "Keep PB replays", C_TOGGLE, "replaykeeppb", 0, NULL, "pb personal best protect", "A replay that sets a new PB is marked keep, so cleanup never deletes it."),
         ROW(G_REPLAYS, "Saving", "Unfinished replays kept", C_FIELD, "replaymaxunfinished", 0, "%.0f", "demo dnf delete", "The oldest unfinished replays beyond this many are deleted."),
         ROW(G_REPLAYS, "Saving", "Cleanup rules", C_BUTTON, "cleanup", 0, "edit rules..", "demo delete clean", "Rules that delete old replays."),
         ROW(G_REPLAYS, "Watching", "Show the time", C_TOGGLE, "replayviewhud", 0, NULL, "demo timer", "The replay's time while watching."),

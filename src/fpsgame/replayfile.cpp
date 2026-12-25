@@ -1562,6 +1562,7 @@ namespace game
     ICOMMAND(replayprefixcheck, "s", (char *file), intret(replayprefixcheck(file) ? 1 : 0));
 
     MOD(VARP, replayautosave, 0, 1, 1);
+    MOD(VARP, replaykeeppb, 0, 1, 1); // a run's replay that is the new PB goes to replays/kept/
     MOD(VARP, replaymaxunfinished, 0, 200, 1000);
 
     static void formatrunfilename(char *dst, int ms)
@@ -2371,6 +2372,27 @@ namespace game
     }
 
     // started: the run counts for the statistics (a flagrun or race life whose run began)
+    static void listedmoved(const char *from, const char *to, bool kept);
+
+    // moves a just-saved replay to replays/kept/ when the stats now name it the board's PB
+    static void keepifpb(char *file, const replayinfo &info)
+    {
+        if(strncmp(file, "replays/", 8) || !strncmp(file, "replays/kept/", 13)) return;
+        int side = 0;
+        string pbfile, dst;
+        const char *kind = info.race ? "race" : info.flagrun ? "flagrun" : "sp";
+        if(!statspbreplay(info.map, kind, info.mode, info.splices > 0, side, pbfile) || strcmp(pbfile, file)) return;
+        formatstring(dst, "replays/kept/%s", file + 8);
+        string from;
+        copystring(from, realpath(file));
+        const char *to = realpath(dst);
+        if(fileexists(to, "r") || rename(from, to)) { conoutf(CON_ERROR, "could not keep %s", file); return; }
+        statsreplaymoved(file, dst);
+        listedmoved(file, dst, true);
+        loopv(awaitingsigns) if(!strcmp(awaitingsigns[i].file, file)) copystring(awaitingsigns[i].file, dst);
+        copystring(file, dst, MAXSTRLEN);
+    }
+
     void saverunreplay(const inputrun &run, bool finished, int runtime, bool started)
     {
         if(run.empty()) return;
@@ -2426,6 +2448,7 @@ namespace game
         else written = writereplay(file, finished ? traced : run, info, content);
         if(started) statsrecord(run, info, written ? file : NULL, written ? content : NULL);
         if(!written) { conoutf(CON_ERROR, "could not write %s", file); return; }
+        if(finished && started && replaykeeppb) keepifpb(file, info);
         if(finished) conoutf("\f2saved replay %s", file);
         else rotatereplays(file);
     }
