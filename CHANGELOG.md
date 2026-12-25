@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Server browser: favourite servers in the wc-ng client too.
+
 ## v0.4.1
 
 - Replays: a free camera; Space flies, a click follows the player again.
