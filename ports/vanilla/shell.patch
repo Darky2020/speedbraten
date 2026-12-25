@@ -2359,15 +2359,15 @@
      {
          if(!hidestats)
          {
-@@ -2306,6 +2352,8 @@
-                 draw_textf("ond:%d va:%d gl:%d(%d) oq:%d lm:%d rp:%d pvs:%d", FONTH/2, abovehud+FONTH, allocnodes*8, allocva, curstats[4], curstats[5], curstats[6], lightmaps.length(), curstats[7], getnumviewcells());
-                 limitgui = abovehud;
+@@ -2337,6 +2383,8 @@
+                 }
+                 DELETEA(gameinfo);
              }
 +
 +            if(!editmode) game::drawhubspectate(conw, conh, FONTH, roffset);
  
-             if(editmode)
-             {
+             pophudmatrix();
+         }
 @@ -2345,6 +2393,7 @@
          {
              glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

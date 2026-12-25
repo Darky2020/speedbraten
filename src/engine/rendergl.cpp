@@ -2380,8 +2380,6 @@ void gl_drawhud()
                 limitgui = abovehud;
             }
 
-            if(!editmode) game::drawhubspectate(conw, conh, FONTH, roffset);
-
             if(editmode)
             {
                 abovehud -= FONTH;
@@ -2425,6 +2423,8 @@ void gl_drawhud()
                 }
                 DELETEA(gameinfo);
             }
+
+            if(!editmode) game::drawhubspectate(conw, conh, FONTH, roffset);
 
             pophudmatrix();
         }

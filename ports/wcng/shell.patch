@@ -2297,15 +2297,15 @@
      {
          if(!hidestats)
          {
-@@ -2329,6 +2375,8 @@
-                 limitgui = abovehud;
+@@ -2361,6 +2407,8 @@
              }
  
+             mod::event::run(mod::event::FRAME); //NEW
 +            if(!editmode) game::drawhubspectate(conw, conh, FONTH, roffset);
 +
-             if(editmode)
-             {
-                 abovehud -= FONTH;
+             pophudmatrix();
+         }
+ 
 @@ -2368,6 +2416,7 @@
          {
              glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

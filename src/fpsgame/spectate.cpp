@@ -70,7 +70,7 @@ namespace game
     // seconds of play the spectator is behind the newest segment, for the HUD
     float spectatebehind() { return spectarget && specstarted ? max(playablelimit() - inputtick(), 0)*SIMTICK/1000.0f : 0; }
 
-    // SPECTATOR and the spectated runner, stacked above the other text in the screen's bottom right corner
+    // SPECTATOR and the spectated runner under it, on top of the text in the screen's bottom right corner
     void drawhubspectate(int conw, int conh, int fonth, int &roffset)
     {
         if(!spectarget || !specname[0]) return;
@@ -78,11 +78,10 @@ namespace game
         if(spectatewaiting()) copystring(status, "waiting");
         else formatstring(status, "%.1f s behind", spectatebehind());
         formatstring(who, "\f2%s  \f4(%s)", specname, status);
-        const char *lines[] = { "SPECTATOR", "", who };
-        loopi(3)
+        const char *lines[] = { who, "SPECTATOR" };
+        loopi(2)
         {
             roffset += fonth;
-            if(!lines[i][0]) continue;
             int lw, lh;
             text_bounds(lines[i], lw, lh);
             draw_text(lines[i], conw-lw-fonth, conh-fonth/2-roffset);
