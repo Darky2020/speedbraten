@@ -14,6 +14,7 @@
 - Speedbraten UI scale only goes as high as the window's shape can show; the loadout panel shrinks to fit the screen.
 - The run timer works on race servers out of the box (online life is on by default).
 - Map cards: the #1 time and your PB no longer run together, and the legacy time has a legacy chip with a check once it's beaten.
+- Scrolling the map lists no longer drops frames when new map pictures come into view.
 
 ## v0.4.1
 

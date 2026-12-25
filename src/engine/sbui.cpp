@@ -670,12 +670,32 @@ namespace sbui
         loopv(missing) if(!strcmp(missing[i], path)) delete[] missing.remove(i--);
     }
 
+    // pictures load one per frame: a list scrolling a row of new ones into view would otherwise
+    // decode and upload them all in one frame; the rest show their placeholder until their turn
+    static vector<char *> loadedimages;
+    static int imageloadframe = -1;
+
+    static Texture *loadimage(const char *path)
+    {
+        loopv(missing) if(!strcmp(missing[i], path)) return NULL;
+        bool loaded = false;
+        loopv(loadedimages) if(!strcmp(loadedimages[i], path)) { loaded = true; break; }
+        if(!loaded)
+        {
+            if(imageloadframe == frame) return NULL;
+            imageloadframe = frame;
+        }
+        Texture *t = textureload(path, 3, true, false);
+        if(!t || t == notexture) { missing.add(newstring(path)); return NULL; }
+        if(!loaded) loadedimages.add(newstring(path));
+        return t;
+    }
+
     bool image(const char *path, const box &b, int alpha, float radius, int corners)
     {
         alpha = int(alpha*fadek);
-        loopv(missing) if(!strcmp(missing[i], path)) return false;
-        Texture *t = textureload(path, 3, true, false);
-        if(!t || t == notexture) { missing.add(newstring(path)); return false; }
+        Texture *t = loadimage(path);
+        if(!t) return false;
         float tw = 1, th = 1, aspect = b.w/max(b.h, 1.0f), taspect = t->xs/float(max(t->ys, 1));
         if(taspect > aspect) tw = aspect/taspect; else th = taspect/aspect;
         float tx = 0.5f*(1 - tw), ty = 0.5f*(1 - th);
@@ -688,9 +708,8 @@ namespace sbui
     bool imagecell(const char *path, const box &b, int cols, int rows, int index, int alpha)
     {
         alpha = int(alpha*fadek);
-        loopv(missing) if(!strcmp(missing[i], path)) return false;
-        Texture *t = textureload(path, 3, true, false);
-        if(!t || t == notexture) { missing.add(newstring(path)); return false; }
+        Texture *t = loadimage(path);
+        if(!t) return false;
         glBindTexture(GL_TEXTURE_2D, t->id);
         vec4 uv(float(index%cols)/cols, float(index/cols)/rows, 1.0f/cols, 1.0f/rows);
         drawrect(b, 0xFFFFFF, alpha, 0, ALLCORNERS, 0, &uv);
