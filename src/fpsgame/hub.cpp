@@ -960,6 +960,27 @@ namespace game
         return s;
     }
 
+    // ASCII spellings of the game's non-ASCII letters (cube2unichars), so names in file names stay readable
+    static const char * const cubeascii[256] =
+    {
+        NULL, "A", "A", "A", "A", "A", "A", "AE", "C", NULL, NULL, NULL, NULL, NULL, "E", "E",
+        "E", "E", "I", "I", "I", "I", "N", "O", "O", "O", "O", "O", "O", "U", "U", "U",
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, "U",
+        "Y", "ss", "a", "a", "a", "a", "a", "a", "ae", "c", "e", "e", "e", "e", "i", "i",
+        "i", "i", "n", "o", "o", "o", "o", "o", "o", "u", "u", "u", "u", "y", "y", "A",
+        "a", "C", "c", "C", "c", "D", "d", "E", "e", "E", "e", "G", "g", "I", "i", "L",
+        "l", "N", "n", "N", "n", "O", "o", "OE", "oe", "R", "r", "S", "s", "S", "s", "S",
+        "s", "T", "t", "U", "u", "U", "u", "Y", "Z", "z", "Z", "z", "Z", "z", "E", "B",
+        "G", "D", "Zh", "Z", "I", "Y", "L", "P", "U", "F", "Ts", "Ch", "Sh", "Shch", "", "Y",
+        "", "E", "Yu", "Ya", "b", "v", "g", "d", "zh", "z", "i", "y", "k", "l", "m", "n",
+        "p", "t", "f", "ts", "ch", "sh", "shch", "", "y", "", "e", "yu", "ya", "e", "G", "g",
+    };
+
     // where a shared replay is saved: "replays/downloaded/forge_0-04-830_Inko_shared12.sbr"
     static void sharedfile(const sharedrow &row, char *file, int len)
     {
@@ -968,7 +989,11 @@ namespace game
         else copystring(runtime, "dnf");
         for(char *c = runtime; *c; c++) if(*c == ':' || *c == '.') *c = '-';
         int n = 0;
-        for(const char *c = row.runner; *c && n < MAXSTRLEN-1; c++) if(isalnum(uchar(*c)) || *c == '-' || *c == '_') runner[n++] = *c;
+        for(const uchar *c = (const uchar *)row.runner; *c && n < MAXSTRLEN-5; c++)
+        {
+            if(isalnum(*c) || *c == '-' || *c == '_') runner[n++] = *c;
+            else if(cubeascii[*c]) for(const char *t = cubeascii[*c]; *t; t++) runner[n++] = *t;
+        }
         runner[n] = '\0';
         if(!n) copystring(runner, "someone");
         nformatstring(file, len, "replays/downloaded/%s_%s_%s_shared%u.sbr", row.map, runtime, runner, row.id);
