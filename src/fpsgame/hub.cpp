@@ -335,6 +335,7 @@ namespace game
     MOD(VARFP, hubmapsfirst, 0, 1, 1, findhubmapsfirst = hubmapsfirst != 0);
     static string mapdownload = "";
     static int mapdownloadmode = INT_MAX; // the mode to load the map in once it is here, INT_MAX: none
+    enum { MAPDOWNLOAD_LIFE = INT_MAX - 1 }; // mapdownloadmode: start a local life on the server's map once it is here
     static vector<uchar> mapdownloadcfg, mapdownloadogz;
     enum { MAPFILE_OGZ = 0, MAPFILE_CFG, MAXMAPFILE = 32<<20 };
     // a map version (hubgetmapversion) downloads like a map named by its hash; a hub older than
@@ -456,7 +457,8 @@ namespace game
         mapdownloadend();
         if(!ok) { conoutf(CON_ERROR, "could not save the map %s", got); return; }
         conoutf("map %s saved from the hub", got);
-        if(mode != INT_MAX) changemap(got, mode);
+        if(mode == MAPDOWNLOAD_LIFE) onlinelifemapready(got);
+        else if(mode != INT_MAX) changemap(got, mode);
     }
 
     static bool hubready();
@@ -503,10 +505,10 @@ namespace game
         return fileexists(findfile(path(file, true), "r"), "r");
     }
 
-    // the CRC-32 of a downloaded map file, 0 when there is none
-    static uint hubmapfilecrc(const char *name, const char *ext)
+    // the CRC-32 of the map file the game would load, 0 when there is none
+    static uint mapfilecrc(const char *name, const char *ext)
     {
-        defformatstring(file, "hubmaps/packages/base/%s.%s", name, ext);
+        defformatstring(file, "packages/base/%s.%s", name, ext);
         stream *f = openrawfile(path(file, true), "rb");
         if(!f) return 0;
         uint crc = crc32(0, NULL, 0);
@@ -516,29 +518,49 @@ namespace game
         return crc;
     }
 
-    // whether the hub's copy of a race map differs from the one downloaded from it before
-    static bool hubmapstale(const char *name)
+    // whether the race map files the game would load differ from the hub's, which the witness
+    // judges runs with: another version of the map, or on a filesystem that ignores case, the
+    // hub's map whose name differs only in case
+    static bool hubmapdiffers(const char *name)
     {
         loopv(racemaps) if(!strcmp(racemaps[i], name))
         {
             if(!racemapcrcs.inrange(2*i+1) || !racemapcrcs[2*i]) return false;
-            uint ogz = hubmapfilecrc(name, "ogz");
-            return ogz && (ogz != racemapcrcs[2*i] || hubmapfilecrc(name, "cfg") != racemapcrcs[2*i+1]);
+            uint ogz = mapfilecrc(name, "ogz");
+            return ogz && (ogz != racemapcrcs[2*i] || mapfilecrc(name, "cfg") != racemapcrcs[2*i+1]);
         }
         return false;
     }
 
-    // a map change to a map this player lacks, or whose hub copy changed since it was downloaded:
-    // fetch it from the hub and change map once it is here
+    // whether name should be fetched from the hub before it is played: missing, or differing from
+    // the hub's copy (which then wins, unless hubmapsfirst is off)
+    static bool hubmapwanted(const char *name)
+    {
+        if(!hubmapname(name) || !hubready()) return false;
+        if(!havemap(name)) return true;
+        if(!hubmapdiffers(name)) return false;
+        if(!hubmapsfirst)
+        {
+            conoutf(CON_WARN, "your copy of %s differs from the hub's: runs on it will not count (hubmapsfirst 0)", name);
+            return false;
+        }
+        conoutf("your copy of %s differs from the hub's", name);
+        return true;
+    }
+
+    // a map change to a map this player lacks or has another version of: fetch it from the hub and
+    // change map once it is here
     bool hubfetchmap(const char *name, int mode)
     {
         int gamemode = mode;
-        if(m_demo || !hubmapname(name) || !hubready()) return false;
-        bool stale = havemap(name) && hubmapstale(name);
-        if(havemap(name) && !stale) return false;
-        if(!hubgetmap(name, mode)) return false;
-        if(stale) conoutf("the hub has a new version of %s", name);
-        return true;
+        if(m_demo || !hubmapwanted(name)) return false;
+        return hubgetmap(name, mode);
+    }
+
+    // the same for a race server's map, which a local life plays once it is here
+    bool hubfetchlifemap(const char *name)
+    {
+        return hubmapwanted(name) && hubgetmap(name, MAPDOWNLOAD_LIFE);
     }
 
     ICOMMAND(hubgetmap, "s", (char *name),

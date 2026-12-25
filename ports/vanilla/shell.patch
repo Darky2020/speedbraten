@@ -5904,12 +5904,10 @@
  const char *addpackagedir(const char *dir)
  {
      string pdir;
-@@ -444,11 +485,67 @@
-     pf.filter = filter ? newstring(filter) : NULL;
-     pf.filterlen = filter ? strlen(filter) : 0;
+@@ -446,9 +487,74 @@
      return pf.dir;
-+}
-+
+ }
+ 
 +static bool inbasepackages(const char *filename)
 +{
 +    for(const char *p = "packages/base/"; *p; p++, filename++)
@@ -5932,8 +5930,8 @@
 +        if(sa != sb || (!sa && *a != *b)) return false;
 +        if(!*a) return true;
 +    }
- }
- 
++}
++
 +void setmapversionfile(const char *filename, const char *file)
 +{
 +    loopv(mapversionfiles) if(samefilename(mapversionfiles[i].filename, filename)) { copystring(mapversionfiles[i].file, file); return; }
@@ -5968,23 +5966,32 @@
 +    {
 +        formatstring(s, "%s%s", hubmapsdir, filename);
 +        if(fileexists(s, mode)) return s;
++        // nor is another .cfg read beside it: the hub's map has none (s names no file)
++        int len = strlen(s);
++        if(len > 4 && !strcmp(&s[len-4], ".cfg"))
++        {
++            string ogz;
++            copystring(ogz, s);
++            memcpy(&ogz[len-4], ".ogz", 4);
++            if(fileexists(ogz, "r")) return s;
++        }
 +    }
      if(homedir[0])
      {
          formatstring(s, "%s%s", homedir, filename);
-@@ -474,6 +571,11 @@
-         packagedir &pf = packagedirs[i];
-         if(pf.filter && strncmp(filename, pf.filter, pf.filterlen)) continue;
+@@ -476,6 +582,11 @@
          formatstring(s, "%s%s", pf.dir, filename);
-+        if(fileexists(s, mode)) return s;
-+    }
+         if(fileexists(s, mode)) return s;
+     }
 +    if(hubmapsdir[0] && !fileexists(filename, mode))
 +    {
 +        formatstring(s, "%s%s", hubmapsdir, filename);
-         if(fileexists(s, mode)) return s;
-     }
++        if(fileexists(s, mode)) return s;
++    }
      if(mode[0]=='e') return NULL;
-@@ -547,12 +649,22 @@
+     return filename;
+ }
+@@ -547,6 +658,11 @@
          formatstring(s, "%s%s", homedir, dirname);
          if(listdir(s, false, ext, files)) dirs++;
      }
@@ -5996,17 +6003,18 @@
      loopv(packagedirs)
      {
          packagedir &pf = packagedirs[i];
-         if(pf.filter && strncmp(dirname, pf.filter, dirlen == pf.filterlen-1 ? dirlen : pf.filterlen))
-             continue;
+@@ -555,6 +671,11 @@
          formatstring(s, "%s%s", pf.dir, dirname);
-+        if(listdir(s, false, ext, files)) dirs++;
-+    }
+         if(listdir(s, false, ext, files)) dirs++;
+     }
 +    if(hubmapsdir[0])
 +    {
 +        formatstring(s, "%s%s", hubmapsdir, dirname);
-         if(listdir(s, false, ext, files)) dirs++;
-     }
++        if(listdir(s, false, ext, files)) dirs++;
++    }
  #ifndef STANDALONE
+     dirs += listzipfiles(dirname, ext, files);
+ #endif
 --- a/shared/tools.cpp
 +++ b/shared/tools.cpp
 @@ -49,8 +49,34 @@

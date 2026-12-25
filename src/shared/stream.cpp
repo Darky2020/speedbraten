@@ -573,6 +573,15 @@ const char *findfile(const char *filename, const char *mode)
     {
         formatstring(s, "%s%s", hubmapsdir, filename);
         if(fileexists(s, mode)) return s;
+        // nor is another .cfg read beside it: the hub's map has none (s names no file)
+        int len = strlen(s);
+        if(len > 4 && !strcmp(&s[len-4], ".cfg"))
+        {
+            string ogz;
+            copystring(ogz, s);
+            memcpy(&ogz[len-4], ".ogz", 4);
+            if(fileexists(ogz, "r")) return s;
+        }
     }
     if(homedir[0])
     {

@@ -175,6 +175,7 @@ extern void onlinelifestart(const char *mapname, int mode);
 extern void lifeend(const char *why);
 extern void lifequeuemsg(int type, const uchar *buf, int len, int mcn, bool reliable);
 extern bool onlinelifemapchange(const char *name, int mode, bool items);
+extern void onlinelifemapready(const char *name);
 extern bool onlinelifedied(fpsent *victim, fpsent *actor, int frags);
 extern bool onlinelifesentmap(const char *file, const char *name);
 extern const char *onlinelifeserver();
@@ -202,6 +203,7 @@ extern bool mapboardsum(const char *map, const char *kind, int mode, int &record
 extern bool mapboardsumsready();
 extern void mapaskboardsummary();
 extern bool hubhavemap(const char *name);
+extern bool hubfetchlifemap(const char *name);
 extern bool hubmapdownloading(const char *name);
 struct racethumbstatus { int missing, left, total, got; long long missingbytes, totalbytes, gotbytes; };
 extern void racethumbsstatus(racethumbstatus &out);

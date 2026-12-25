@@ -18,6 +18,7 @@
 - wc-ng: "wc-ng settings.." sits in its own block above options.
 - Windows: opening the replay settings or rendering a video no longer flashes a console window or minimizes the game.
 - Stats: singleplayer shows only campaigns, no DMSP; the tab is called campaign.
+- Race maps: a copy that differs from the hub's (another version, or on Windows a hub map whose name differs only in case) is replaced by the hub's before you play, so the run counts; on race servers the local life starts once it's here.
 
 ## v0.4.1
 

@@ -272,7 +272,7 @@ namespace game
         if(!onlinelife || !remote || lifesession || !m_check(mode, M_EDIT) || player1->state == CS_SPECTATOR || hubjoiningtospectate() || !name[0]) return false;
         string server;
         if(!listedserver(server)) return false;
-        return !lifeworldsent && lifemapfile(name);
+        return !lifeworldsent && !hubmapdownloading(name) && lifemapfile(name);
     }
 
     // The life's map start sets the game clock back. The server's players keep times read on the
@@ -356,6 +356,7 @@ namespace game
         {
             string server;
             if(!listedserver(server)) conoutf(CON_WARN, "no local life: this server isn't on the hub's list");
+            else if(strcmp(name, lifesentmap) && hubfetchlifemap(name)) return false;
             else if(!lifemapfile(name)) conoutf(CON_WARN, "no local life: %s is not in your packages", name);
         }
         if(!lifewanted(name, mode)) return false;
@@ -363,6 +364,13 @@ namespace game
         senditemstoserver = items;
         onlinelifestart(name, mode);
         return true;
+    }
+
+    // the hub's copy of the server's map arrived: the life the map change went without starts now
+    void onlinelifemapready(const char *name)
+    {
+        if(!remote || lifesession || strcmp(getclientmap(), name) || !lifewanted(name, gamemode)) return;
+        onlinelifestart(name, gamemode);
     }
 
     // the server reports a death during a life: the player's own becomes a recorded suicide, others only
