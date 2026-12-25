@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.2
 
 - Server browser: favourite servers in the wc-ng client too.
 - Shared replay file names spell accented and Cyrillic letters in ASCII instead of dropping them.
