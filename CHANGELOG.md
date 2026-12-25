@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Server browser: favourite servers in the wc-ng client too.
+- Vanilla and wc-ng clients: the main menu drops the old speedrun entry and the second campaign entry.
 
 ## v0.4.1
 
