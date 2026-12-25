@@ -864,7 +864,7 @@ namespace game
             if(hit >= 0 && hit != runsside) { runsside = hit; changed = true; }
         }
         y += pt(44);
-        float gw = sbui::textwidth("ghost", pt(14)) + pt(44), cols = w - gw - pt(16);
+        float gw = sbui::textwidth("ghost", pt(14)) + pt(44), cols = w - gw - pt(30);
         float datex = x + pt(8), timex = datex + cols*0.32f, tagx = timex + cols*0.19f, playedx = tagx + cols*0.1f, idlex = playedx + cols*0.19f, endx = x + cols;
         static const char * const heads[] = { "date", "time", "played", "longest idle" };
         static const int keys[] = { RUNSORT_DATE, RUNSORT_TIME, RUNSORT_PLAYED, RUNSORT_IDLE };
@@ -911,7 +911,7 @@ namespace game
             sbui::text(r.idle, idlex, ry + pt(6), pt(16), SUBTEXT);
             if(r.finished && canplay)
             {
-                if(smallbutton(box(x + w - gw - pt(4), ry + pt(2), gw, pt(26)), "ghost", "ghost"))
+                if(smallbutton(box(x + w - gw - pt(18), ry + pt(2), gw, pt(26)), "ghost", "ghost"))
                 {
                     defformatstring(cmd, "ghostrace %s \"\"", escapestring(r.replay));
                     if(r.pb) formatstring(cmd, "ghostsource %s %s %s %d", r.splices ? "segpb" : "pb", escapestring(pagemap), statskind(pagekindof), pagemode);
@@ -979,7 +979,6 @@ namespace game
 
     static void drawmaps(float w, float h)
     {
-        sbui::zoom(1.3f);
         if(rebuild || (!pagemap[0] && totalmillis - builtat > 1000)) buildentries();
         sbui::fill(box(0, 0, w, h), 0x10131A, 185);
         float barh = pt(96), pad = pt(24);

@@ -8,6 +8,8 @@
 - Vanilla and wc-ng clients: the main menu's name field shows your own name while watching a replay or spectating.
 - Vanilla and wc-ng clients: the speedbraten version shows at launch.
 - Vanilla and wc-ng clients: spectating a hub run shows the runner and how far behind you are, bottom right.
+- Speedbraten screens share one size and keep their layout on any screen shape, shrinking instead of overlapping on narrow screens.
+- Hub: the top row no longer overlaps; the map page's ghost buttons no longer cover the scrollbar.
 
 ## v0.4.1
 

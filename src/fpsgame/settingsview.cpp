@@ -653,7 +653,7 @@ namespace game
                 items.deletearrays();
                 return w;
             }
-            case C_COLOUR: return pt(24) + pt(8) + pt(92) + pt(8) + sbui::textwidth("edit", cs) + pt(24);
+            case C_COLOUR: return pt(24) + pt(8) + pt(78) + pt(8) + sbui::textwidth("edit", cs) + pt(24);
             case C_KEYS:
             {
                 string keys;
@@ -737,7 +737,7 @@ namespace game
                 bool typing = sbui::hasfocus(id);
                 if(!typing) formatstring(shown, "%06X", col);
                 char *buf = typing ? hexbuf : shown;
-                box hb(x + pt(32), y, pt(92), ch);
+                box hb(x + pt(32), y, pt(78), ch);
                 bool wasfocused = typing;
                 bool changed = sbui::textfield(id, hb, buf, 7, NULL, cs);
                 if(!wasfocused && sbui::hasfocus(id)) copystring(hexbuf, shown);
@@ -1515,8 +1515,8 @@ namespace game
         sx += sbui::textwidth("Search", pt(21)) + pt(12);
         sbui::textfield(1, box(sx, pt(28), pt(460), pt(42)), query, sizeof(query), NULL, pt(21), sbui::FIELD_KEEPFOCUS);
         if(query[0] && sbui::button(box(sx + pt(460) + pt(8), pt(28), pt(42), pt(42)), "x", pt(21), 0x1B2130, 0xF2F4F8, 0x2A3142)) query[0] = '\0';
-        float closew = sbui::textwidth("close", pt(19)) + pt(36);
-        if(sbui::button(box(w - pad - closew, pt(28), closew, pt(42)), "close", pt(19), 0x1B2130, 0xF2F4F8, 0x2A3142)) { sbui::closescreen(); return; }
+        float closew = sbui::textwidth("close", pt(17)) + pt(56);
+        if(sbui::iconbutton(box(w - pad - closew, pt(27), closew, pt(42)), "x", "close", pt(17), 0x1B2130, 0xF2F4F8, 0x2A3142)) { sbui::closescreen(); return; }
         sbui::fill(box(0, barh, w, pt(2)), 0xE05A7A);
 
         // groups

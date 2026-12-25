@@ -761,7 +761,6 @@ namespace game
 
     static void drawrenderscreen(float w, float h)
     {
-        sbui::zoom(1.25f);
         sbui::fill(box(0, 0, w, h), 0x10131A, 120);
         static float needed = 0;
         bool two = w > pt(820);

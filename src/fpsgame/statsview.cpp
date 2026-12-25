@@ -493,7 +493,6 @@ namespace game
 
     static void drawstats(float w, float h)
     {
-        sbui::zoom(1.3f);
         refresh();
         sbui::fill(box(0, 0, w, h), 0x10131A, 185);
         float barh = pt(96), pad = pt(24);

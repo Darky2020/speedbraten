@@ -270,11 +270,15 @@ namespace sbui
         c.shown = shown;
     }
 
+    // screens are drawn at SCREENZOOM unless they set their own, and never laid out narrower than MINWIDTH
+    // unzoomed points: on a narrow screen the whole screen shrinks instead of overlapping
+    static const float SCREENZOOM = 1.3f, MINWIDTH = 1500;
     static float zoomk = 1;
+    static bool fitwidth = false;
     void zoom(float k) { zoomk = k; }
     static float fadek = 1;
     void fade(float k) { fadek = k; }
-    float pt(float points) { return points*scrh/800.0f*sbuiscale*zoomk; }
+    float pt(float points) { float k = scrh/800.0f*sbuiscale; return points*zoomk*(fitwidth ? min(k, scrw/MINWIDTH) : k); }
 
     static float mx() { return cursorx*scrw; }
     static float my() { return cursory*scrh; }
@@ -1064,11 +1068,11 @@ namespace sbui
         return true;
     }
 
-    float stepperwidth(float size) { return 2*size*1.6f + size*4.6f + 2*size*0.25f; }
+    float stepperwidth(float size) { return 2*size*1.6f + size*3.4f + 2*size*0.25f; }
 
     bool stepper(int id, const box &b, float &v, float lo, float hi, float step, const char *fmt, float size)
     {
-        float bw = size*1.6f, fw = size*4.6f, g = size*0.25f;
+        float bw = size*1.6f, fw = size*3.4f, g = size*0.25f;
         box minus(b.x, b.y, bw, b.h), field(b.x + bw + g, b.y, fw, b.h), plus(field.x + fw + g, b.y, bw, b.h);
         float nv = v;
         if(button(minus, "-", size, 0x1B2130, 0xF2F4F8, 0x2A3142)) nv = v - step;
@@ -1408,7 +1412,10 @@ namespace sbui
         {
             focusdrawn = false;
             blocked = false;
+            zoomk = SCREENZOOM;
+            fitwidth = true;
             screens[current].draw(w, h);
+            fitwidth = false;
             zoomk = fadek = 1;
             blocked = false;
             drawtooltip();

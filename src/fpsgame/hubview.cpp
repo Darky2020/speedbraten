@@ -222,6 +222,8 @@ namespace game
         vector<hubcardinfo> cards;
         hubcardlist(cards);
 
+        sbui::zoom(1); // the hub's sizes are picked for zoom 1
+
         // top bar
         float pad = pt(24), y = pt(12);
         sbui::fill(box(0, 0, w, pt(80)), 0x0B0D12, 140);
@@ -251,14 +253,18 @@ namespace game
             delete[] s;
             status = statusbuf;
         }
-        float sw = sbui::textwidth(status, pt(20)) + pt(28);
-        box sb(w - pad - sw, pt(22), sw, pt(38));
-        sbui::fill(sb, connected ? 0x163322 : 0x3A1A1F, 255, pt(19));
-        sbui::text(status, sb.x + pt(14), sb.y + pt(8), pt(20), connected ? 0x7EE2A8 : 0xFF8A8A);
         bool dnd = getvar("donotdisturb") != 0;
         const char *dndlabel = "do not disturb";
         float dw = sbui::textwidth(dndlabel, pt(20)) + pt(34);
-        if(sbui::checkbox(box(sb.x - dw - pt(20), pt(22), dw, pt(38)), dndlabel, dnd, pt(20))) setvar("donotdisturb", dnd ? 1 : 0);
+        if(sbui::checkbox(box(x + pt(14), pt(22), dw, pt(38)), dndlabel, dnd, pt(20))) setvar("donotdisturb", dnd ? 1 : 0);
+        x += pt(14) + dw + pt(20);
+        float sw = min(sbui::textwidth(status, pt(20)) + pt(28), w - pad - x);
+        if(sw > pt(60))
+        {
+            box sb(w - pad - sw, pt(22), sw, pt(38));
+            sbui::fill(sb, connected ? 0x163322 : 0x3A1A1F, 255, pt(19));
+            sbui::text(status, sb.x + pt(14), sb.y + pt(8), pt(20), connected ? 0x7EE2A8 : 0xFF8A8A, 255, sw - pt(28));
+        }
 
         // sort tabs
         y = pt(88);

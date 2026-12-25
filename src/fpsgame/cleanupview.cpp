@@ -340,7 +340,6 @@ namespace game
 
     static void drawcleanup(float w, float h)
     {
-        sbui::zoom(1.15f);
         sbui::fill(box(0, 0, w, h), 0x10131A, 185);
         float barh = pt(96), pad = pt(24);
         sbui::fill(box(0, 0, w, barh), BAR, 140);
