@@ -17,9 +17,9 @@ namespace game
     static const int TEXT = 0xF2F4F8, SUBTEXT = 0xD5DAE3, DIM = 0x8A93A6, AXIS = 0x7C8496, PINK = 0xE05A7A, CHOSEN = 0x8F2E49,
                      CARD = 0x161A23, CONTROL = 0x1B2130, CONTROLHOVER = 0x2A3142, BAR = 0x0B0D12,
                      GRID = 0x232938, GREEN = 0x4ADE80;
-    // flagrun, race, singleplayer: checked for colour-blind separation on CARD
+    // flagrun, race, campaign: checked for colour-blind separation on CARD
     static const int kindcolours[3] = { 0xE05A7A, 0x5B9BE6, 0xB8892E };
-    static const char * const kindtabs[4] = { "all", "flagrun", "race", "singleplayer" };
+    static const char * const kindtabs[4] = { "all", "flagrun", "race", "campaign" };
     static const char * const kindtabicons[4] = { "map", "flag", "stopwatch", "person" };
 
     static vector<statsmapline> lines;
@@ -63,7 +63,7 @@ namespace game
     {
         static string buf;
         const char *mode = l.mode == 12 ? ", insta ctf" : l.mode == 17 ? ", effic ctf" : l.mode == 11 ? ", ctf" : "";
-        formatstring(buf, "%s%s", !strcmp(l.kind, "sp") ? "singleplayer" : l.kind, mode);
+        formatstring(buf, "%s%s", !strcmp(l.kind, "sp") ? "campaign" : l.kind, mode);
         return buf;
     }
 
@@ -155,6 +155,8 @@ namespace game
         loadedversion = statsversion();
         lines.setsize(0);
         statsmaplines(lines);
+        // singleplayer runs: only the campaign (mode -3), not DMSP
+        loopvrev(lines) if(!strcmp(lines[i].kind, "sp") && lines[i].mode != -3) lines.remove(i);
         buildorder();
     }
 

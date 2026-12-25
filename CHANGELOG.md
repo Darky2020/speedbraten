@@ -17,6 +17,7 @@
 - Scrolling the map lists no longer drops frames when new map pictures come into view.
 - wc-ng: "wc-ng settings.." sits in its own block above options.
 - Windows: opening the replay settings or rendering a video no longer flashes a console window or minimizes the game.
+- Stats: singleplayer shows only campaigns, no DMSP; the tab is called campaign.
 
 ## v0.4.1
 
