@@ -30,8 +30,68 @@ SVARP(movieffmpegpath, "");
 VARP(moviequality, 1, 50, 100);
 
 #ifdef WIN32
-#define moviepopen _popen
-#define moviepclose _pclose
+#include <io.h>
+#include <fcntl.h>
+
+// the game has no console, so _popen's cmd.exe would open a console window that takes the focus
+struct movieprocess { FILE *f; HANDLE process; };
+static vector<movieprocess> movieprocesses;
+
+// mode "r" reads the command's output, "w" writes its input; the other stream and stderr go to NUL
+static FILE *moviepopen(const char *cmd, const char *mode)
+{
+    bool reading = mode[0] == 'r';
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+    HANDLE ours, theirs;
+    if(!CreatePipe(reading ? &ours : &theirs, reading ? &theirs : &ours, &sa, 0)) return NULL;
+    SetHandleInformation(ours, HANDLE_FLAG_INHERIT, 0);
+    HANDLE nul = CreateFileA("NUL", GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ|FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL);
+    STARTUPINFOA si;
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = reading ? nul : theirs;
+    si.hStdOutput = reading ? theirs : nul;
+    si.hStdError = nul;
+    PROCESS_INFORMATION pi;
+    char *line = newstring(cmd);
+    BOOL ok = CreateProcessA(NULL, line, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
+    delete[] line;
+    CloseHandle(theirs);
+    if(nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
+    if(!ok) { CloseHandle(ours); return NULL; }
+    CloseHandle(pi.hThread);
+    int fd = _open_osfhandle((intptr_t)ours, (reading ? _O_RDONLY : _O_WRONLY) | _O_BINARY);
+    FILE *f = fd >= 0 ? _fdopen(fd, reading ? "rb" : "wb") : NULL;
+    if(!f)
+    {
+        if(fd >= 0) _close(fd); else CloseHandle(ours);
+        TerminateProcess(pi.hProcess, 1);
+        CloseHandle(pi.hProcess);
+        return NULL;
+    }
+    movieprocess &p = movieprocesses.add();
+    p.f = f;
+    p.process = pi.hProcess;
+    return f;
+}
+
+// closes the stream and returns the command's exit code once it has finished
+static int moviepclose(FILE *f)
+{
+    fclose(f);
+    loopv(movieprocesses) if(movieprocesses[i].f == f)
+    {
+        HANDLE process = movieprocesses[i].process;
+        movieprocesses.remove(i);
+        DWORD code = 1;
+        WaitForSingleObject(process, INFINITE);
+        GetExitCodeProcess(process, &code);
+        CloseHandle(process);
+        return int(code);
+    }
+    return -1;
+}
 #else
 #define moviepopen popen
 #define moviepclose pclose
@@ -116,18 +176,13 @@ static int runffmpeg(const char *args, const char *mode, FILE **pipe, char *out,
     cmdline bin, cmd, wcmd;
     quotearg(bin, ffmpegbin);
     formatstring(cmd, "%s %s", bin, args);
-    // cmd.exe drops the outer quotes of a line that starts with one
 #ifdef WIN32
-    formatstring(wcmd, pipe || dbgmovie ? "\"%s\"" : "\"%s 2>nul\"", cmd);
+    copystring(wcmd, cmd);
 #else
     formatstring(wcmd, pipe || dbgmovie ? "%s" : "%s 2>/dev/null", cmd);
 #endif
     if(dbgmovie) conoutf(CON_DEBUG, "ffmpeg: %s", wcmd);
-#ifdef WIN32
-    FILE *p = moviepopen(wcmd, mode[0] == 'w' ? "wb" : "rb");
-#else
     FILE *p = moviepopen(wcmd, mode);
-#endif
     if(!p) return -1;
     if(pipe) { *pipe = p; return 0; }
     int len = 0;

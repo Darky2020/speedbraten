@@ -1462,7 +1462,7 @@
          else g3d_addgui(guistack.last(), menupos, GUI_2D | GUI_FOLLOW);
 --- a/engine/movie.cpp
 +++ b/engine/movie.cpp
-@@ -8,10 +8,141 @@
+@@ -8,10 +8,196 @@
  //   kino - ok
  
  #include "engine.h"
@@ -1488,8 +1488,68 @@
 +VARP(moviequality, 1, 50, 100);
 +
 +#ifdef WIN32
-+#define moviepopen _popen
-+#define moviepclose _pclose
++#include <io.h>
++#include <fcntl.h>
++
++// the game has no console, so _popen's cmd.exe would open a console window that takes the focus
++struct movieprocess { FILE *f; HANDLE process; };
++static vector<movieprocess> movieprocesses;
++
++// mode "r" reads the command's output, "w" writes its input; the other stream and stderr go to NUL
++static FILE *moviepopen(const char *cmd, const char *mode)
++{
++    bool reading = mode[0] == 'r';
++    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
++    HANDLE ours, theirs;
++    if(!CreatePipe(reading ? &ours : &theirs, reading ? &theirs : &ours, &sa, 0)) return NULL;
++    SetHandleInformation(ours, HANDLE_FLAG_INHERIT, 0);
++    HANDLE nul = CreateFileA("NUL", GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ|FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL);
++    STARTUPINFOA si;
++    memset(&si, 0, sizeof(si));
++    si.cb = sizeof(si);
++    si.dwFlags = STARTF_USESTDHANDLES;
++    si.hStdInput = reading ? nul : theirs;
++    si.hStdOutput = reading ? theirs : nul;
++    si.hStdError = nul;
++    PROCESS_INFORMATION pi;
++    char *line = newstring(cmd);
++    BOOL ok = CreateProcessA(NULL, line, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
++    delete[] line;
++    CloseHandle(theirs);
++    if(nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
++    if(!ok) { CloseHandle(ours); return NULL; }
++    CloseHandle(pi.hThread);
++    int fd = _open_osfhandle((intptr_t)ours, (reading ? _O_RDONLY : _O_WRONLY) | _O_BINARY);
++    FILE *f = fd >= 0 ? _fdopen(fd, reading ? "rb" : "wb") : NULL;
++    if(!f)
++    {
++        if(fd >= 0) _close(fd); else CloseHandle(ours);
++        TerminateProcess(pi.hProcess, 1);
++        CloseHandle(pi.hProcess);
++        return NULL;
++    }
++    movieprocess &p = movieprocesses.add();
++    p.f = f;
++    p.process = pi.hProcess;
++    return f;
++}
++
++// closes the stream and returns the command's exit code once it has finished
++static int moviepclose(FILE *f)
++{
++    fclose(f);
++    loopv(movieprocesses) if(movieprocesses[i].f == f)
++    {
++        HANDLE process = movieprocesses[i].process;
++        movieprocesses.remove(i);
++        DWORD code = 1;
++        WaitForSingleObject(process, INFINITE);
++        GetExitCodeProcess(process, &code);
++        CloseHandle(process);
++        return int(code);
++    }
++    return -1;
++}
 +#else
 +#define moviepopen popen
 +#define moviepclose pclose
@@ -1574,18 +1634,13 @@
 +    cmdline bin, cmd, wcmd;
 +    quotearg(bin, ffmpegbin);
 +    formatstring(cmd, "%s %s", bin, args);
-+    // cmd.exe drops the outer quotes of a line that starts with one
 +#ifdef WIN32
-+    formatstring(wcmd, pipe || dbgmovie ? "\"%s\"" : "\"%s 2>nul\"", cmd);
++    copystring(wcmd, cmd);
 +#else
 +    formatstring(wcmd, pipe || dbgmovie ? "%s" : "%s 2>/dev/null", cmd);
 +#endif
 +    if(dbgmovie) conoutf(CON_DEBUG, "ffmpeg: %s", wcmd);
-+#ifdef WIN32
-+    FILE *p = moviepopen(wcmd, mode[0] == 'w' ? "wb" : "rb");
-+#else
 +    FILE *p = moviepopen(wcmd, mode);
-+#endif
 +    if(!p) return -1;
 +    if(pipe) { *pipe = p; return 0; }
 +    int len = 0;
@@ -1604,7 +1659,7 @@
  struct aviindexentry
  {
      int frame, type, size;
-@@ -34,6 +165,8 @@
+@@ -34,6 +220,8 @@
  struct aviwriter
  {
      stream *f;
@@ -1613,7 +1668,7 @@
      uchar *yuv;
      uint videoframes;
      stream::offset totalsize;
-@@ -66,6 +199,11 @@
+@@ -66,6 +254,11 @@
      
      double filespaceguess() 
      {
@@ -1625,7 +1680,7 @@
          return double(totalsize);
      }
         
-@@ -111,8 +249,46 @@
+@@ -111,8 +304,46 @@
          if(len & 1) { f->putchar(0x00); totalsize++; }
      }
      
@@ -1672,7 +1727,7 @@
          if(!f) return;
          flushsegment();
  
-@@ -172,11 +348,13 @@
+@@ -172,11 +403,13 @@
          DELETEP(f);
      }
      
@@ -1688,7 +1743,7 @@
          
          extern bool nosound; // sound.cpp
          if(sound && !nosound) 
-@@ -203,8 +381,39 @@
+@@ -203,8 +436,39 @@
          if(yuv) delete [] yuv;
      }
      
@@ -1728,7 +1783,7 @@
          f = openfile(filename, "wb");
          if(!f) return false;
          
-@@ -603,6 +812,8 @@
+@@ -603,6 +867,8 @@
                  endianswap((short *)data, framesize/2);
                  break;
          }
@@ -1737,7 +1792,7 @@
         
          if(totalsize - segments.last().offset + framesize > 1000*1000*1000 && !nextsegment()) return false;
   
-@@ -730,6 +941,12 @@
+@@ -730,6 +996,12 @@
          }
  
          const uint framesize = (videow * videoh * 3) / 2;
@@ -1750,10 +1805,11 @@
          if(totalsize - segments.last().offset + framesize > 1000*1000*1000 && !nextsegment()) return false;
  
          while(videoframes <= frame) addindex(videoframes++, 0, framesize);
-@@ -819,6 +1036,15 @@
+@@ -818,6 +1090,15 @@
+     static SDL_Thread *thread = NULL;
      static SDL_mutex *videolock = NULL;
      static SDL_cond *shouldencode = NULL, *shouldread = NULL;
- 
++
 +    // rendering: every main-loop frame advances the game by one video frame, whatever wall time passed;
 +    // while held, frames advance the clock but aren't captured
 +    static bool rendering = false, renderhold = false;
@@ -1762,11 +1818,10 @@
 +    static GLuint renderfb = 0, rendercolor = 0, renderdepth = 0;
 +    static int renderw = 0, renderh = 0, windoww = 0, windowh = 0;
 +    static void freerendertarget();
-+
+ 
      bool isrecording() { return file != NULL; }
      
-     float calcquality()
-@@ -896,7 +1122,7 @@
+@@ -896,7 +1177,7 @@
          SDL_UnlockMutex(soundlock);
      }
      
@@ -1775,7 +1830,7 @@
      {
          if(file) return;
         
-@@ -908,7 +1134,7 @@
+@@ -908,7 +1189,7 @@
   
          int fps, bestdiff, worstdiff;
          getfps(fps, bestdiff, worstdiff);
@@ -1784,7 +1839,7 @@
          
          if(videow%2) videow += 1;
          if(videoh%2) videoh += 1;
-@@ -923,6 +1149,8 @@
+@@ -923,6 +1204,8 @@
          conoutf("movie recording to: %s %dx%d @ %dfps%s", file->filename, file->videow, file->videoh, file->videofps, (file->soundfrequency>0)?" + sound":"");
          
          starttime = gettime();
@@ -1793,7 +1848,7 @@
          loopi(file->videofps) stats[i] = 0;
          statsindex = 0;
          dps = 0;
-@@ -983,9 +1211,18 @@
+@@ -983,9 +1266,18 @@
   
          static const char * const mesgs[] = { "ok", "stopped", "computer too slow", "file error"};
          conoutf("movie recording halted: %s, %d frames", mesgs[state], file->videoframes);
@@ -1812,7 +1867,7 @@
      }
   
      void readbuffer(videobuffer &m, uint nextframe)
-@@ -1028,11 +1265,11 @@
+@@ -1028,11 +1320,11 @@
                       
              if(tw < (uint)screenw || th < (uint)screenh)
              {
@@ -1826,7 +1881,7 @@
              }
              else
              {
-@@ -1079,7 +1316,7 @@
+@@ -1079,7 +1371,7 @@
                  glBindFramebuffer_(GL_FRAMEBUFFER, scalefb);
                  glReadPixels(0, 0, m.w, m.h, GL_BGRA, GL_UNSIGNED_BYTE, m.video);
              }
@@ -1835,7 +1890,7 @@
              glViewport(0, 0, screenw, screenh);
  
          }
-@@ -1094,9 +1331,11 @@
+@@ -1094,9 +1386,11 @@
              stop();
              return false;
          }
@@ -1849,7 +1904,7 @@
          if(!videobuffers.full() && (lastframe == ~0U || nextframe > lastframe))
          {
              videobuffer &m = videobuffers.adding();
-@@ -1135,12 +1374,194 @@
+@@ -1135,12 +1429,194 @@
          glDisable(GL_BLEND);
      }
  
@@ -1934,7 +1989,7 @@
 +        if(readbuffer() && overlay && !rendering) drawhud();
 +        if(rendering && renderfb) drawpreview();
 +        else if(!rendering) drawprogress(screenw, screenh);
-     }
++    }
 +
 +    static void freerendertarget()
 +    {
@@ -1996,7 +2051,7 @@
 +        }
 +        uint n = renderclock++, fps = file->videofps;
 +        return int(((n+1)*1000ULL)/fps - (n*1000ULL)/fps);
-+    }
+     }
  }
  
 +GLuint screenfbo = 0;
@@ -2045,7 +2100,7 @@
  VARP(moview, 0, 320, 10000);
  VARP(movieh, 0, 240, 10000);
  VARP(moviefps, 1, 24, 1000);
-@@ -1153,5 +1574,103 @@
+@@ -1153,5 +1629,103 @@
  }
  
  COMMAND(movie, "s");

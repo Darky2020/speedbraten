@@ -16,6 +16,7 @@
 - Map cards: the #1 time and your PB no longer run together, and the legacy time has a legacy chip with a check once it's beaten.
 - Scrolling the map lists no longer drops frames when new map pictures come into view.
 - wc-ng: "wc-ng settings.." sits in its own block above options.
+- Windows: opening the replay settings or rendering a video no longer flashes a console window or minimizes the game.
 
 ## v0.4.1
 
