@@ -325,16 +325,19 @@ namespace game
         y += pt(26);
         defformatstring(rec, "#1 %s", timeor(e.recordms));
         defformatstring(pb, "PB %s", timeor(e.pb));
-        sbui::text(rec, x, y, pt(15), SUBTEXT, 255, w*0.55f);
-        sbui::text(pb, x + w - sbui::textwidth(pb, pt(15)), y, pt(15), e.pb > 0 ? GREEN : DIM);
+        float pbw = sbui::textwidth(pb, pt(14));
+        sbui::text(rec, x, y + pt(1), pt(14), SUBTEXT, 255, w - pbw - pt(8));
+        sbui::text(pb, x + w - pbw, y + pt(1), pt(14), e.pb > 0 ? GREEN : DIM);
         y += pt(22);
         if(kind == KIND_SP) sbui::text(e.chain, x, y, pt(14), DIM, 255, w);
         else if(e.legacyms > 0)
         {
-            sbui::text(formatruntime(e.legacyms), x, y, pt(15), LEGACY, 255, w*0.45f);
+            // the legacy record's time, and a chip that carries a check once the board's #1 beats it
             bool beaten = e.recordms > 0 && e.recordms < e.legacyms;
-            const char *state = beaten ? "legacy beaten" : "legacy unbeaten";
-            sbui::text(state, x + w - sbui::textwidth(state, pt(15)), y, pt(15), beaten ? GREEN : DIM);
+            const char *icon = beaten ? "check" : NULL;
+            float cw = chip(icon, "legacy", 0, 0, 0, false);
+            sbui::text(formatruntime(e.legacyms), x, y, pt(15), LEGACY, 255, w - cw - pt(8));
+            chip(icon, "legacy", x + w - cw, y - pt(4), beaten ? GREEN : DIM);
         }
         sbui::ripples(b, pt(12));
         sbui::outline(b, max(pt(1), 1.0f), e.rank == 1 ? GOLD : sbui::blend(CONTROLHOVER, 0x3A4459, f.hover), 255, pt(12));
