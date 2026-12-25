@@ -132,6 +132,11 @@ namespace game
         {
             bool on = sbui::panelactive(), remote = remotegame();
             if(shownpreset != loadoutpreset) choose(loadoutpreset);
+            // shrinks to stay within the screen's height and its right 40%, measured in unzoomed points
+            static float needed = 0;
+            float fit = min(1.0f, 0.4f*sw/pt(426));
+            if(needed > 0) fit = min(fit, sh/(needed*pt(1)));
+            sbui::zoom(fit);
             float w = pt(410), x = sw - w - pt(16), y = pt(16), h = sh - pt(32);
             box card(x, y, w, h);
             if(!on) sbui::fade(0.5f);
@@ -208,6 +213,7 @@ namespace game
             bool inv = practiceinvincible != 0;
             if(sbui::toggle(box(px + pw - pt(52), cy, pt(52), pt(28)), inv) && !remote) setvar("practiceinvincible", inv ? 1 : 0);
 
+            needed = (cy + pt(28) - y)/pt(1) + 16 + 50 + 16 + 32;
             box apply(px, y + h - pt(16) - pt(50), pw, pt(50));
             if(remote) sbui::fade(0.5f);
             if(sbui::button(apply, "apply", pt(21), PINK, 0xFFFFFF, 0xEB6E8C) && !remote) give();

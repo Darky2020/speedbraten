@@ -280,6 +280,13 @@ namespace sbui
     void fade(float k) { fadek = k; }
     float pt(float points) { float k = scrh/800.0f*sbuiscale; return points*zoomk*(fitwidth ? min(k, scrw/MINWIDTH) : k); }
 
+    // the largest sbuiscale that still makes the screens bigger at this window's shape, in 0.1 steps
+    float maxscale()
+    {
+        float fit = scrh > 0 ? (scrw/MINWIDTH)/(scrh/800.0f) : 2;
+        return clamp(floorf(fit*10 + 0.001f)/10, 1.0f, 2.0f);
+    }
+
     static float mx() { return cursorx*scrw; }
     static float my() { return cursory*scrh; }
 

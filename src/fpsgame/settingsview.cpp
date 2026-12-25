@@ -689,8 +689,9 @@ namespace game
             case C_STEPS:
             {
                 if(!var) return;
-                float v = varvalue(var);
-                if(sbui::stepper(id, box(x, y, sbui::stepperwidth(cs), ch), v, varlo(var), varhi(var), step, fmt, cs)) setvalue(var, v);
+                float v = varvalue(var), hi = varhi(var);
+                if(!strcmp(var->name, "sbuiscale")) { hi = min(hi, sbui::maxscale()); v = min(v, hi); }
+                if(sbui::stepper(id, box(x, y, sbui::stepperwidth(cs), ch), v, varlo(var), hi, step, fmt, cs)) setvalue(var, v);
                 break;
             }
             case C_FIELD:

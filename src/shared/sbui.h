@@ -59,6 +59,7 @@ namespace sbui
 
     // one point is 1/800 of the window height, times sbuiscale
     extern float pt(float points);
+    extern float maxscale();
     extern void screensize(int &w, int &h); // this frame's drawing area, the HUD's coordinates
 
     // input of this frame
