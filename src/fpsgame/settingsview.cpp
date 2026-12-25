@@ -943,9 +943,10 @@ namespace game
             {
                 if(!draw) return rh;
                 float bw[3] = { sbui::textwidth("create", cs) + pt(24), sbui::textwidth("rename", cs) + pt(24), sbui::textwidth("delete", cs) + pt(24) };
-                float x = right - (bw[0] + bw[1] + bw[2] + 2*pt(6)) - pt(150) - pt(8);
-                sbui::textfield(8200, box(x, cy - ch/2, pt(150), ch), splitsetname, sizeof(splitsetname), NULL, cs);
-                x += pt(158);
+                float buttonsx = right - (bw[0] + bw[1] + bw[2] + 2*pt(6)),
+                      fieldx = max(buttonsx - pt(158), b.x + sbui::textwidth(rows[r].label, pt(LABELSIZE)) + pt(16));
+                sbui::textfield(8200, box(fieldx, cy - ch/2, buttonsx - pt(8) - fieldx, ch), splitsetname, sizeof(splitsetname), NULL, cs);
+                float x = buttonsx;
                 if(sbui::button(box(x, cy - ch/2, bw[0], ch), "create", cs, 0x2A3142, 0xF2F4F8, 0x3A4459) && splitsetname[0])
                 {
                     defformatstring(cmd, "splitsetnew [%s]", splitsetname);
@@ -1634,11 +1635,18 @@ namespace game
 
     static bool onamap() { return !mainmenu && game::getclientmap()[0]; }
 
+    static bool settingsback()
+    {
+        if(!picker.open) return false;
+        picker.open = false;
+        return true;
+    }
+
     static struct settingsregister
     {
         settingsregister()
         {
-            sbui::addscreen("settings", drawsettings);
+            sbui::addscreen("settings", drawsettings, settingsback);
             sbui::addcornerbutton("stats", "stats", 30);
             sbui::addcornerbutton("board", "board", 40, onamap);
             sbui::addcornerbutton("settings", "settings", 50);
