@@ -22,7 +22,7 @@ namespace game
     // world is active inside sim ticks and while the in-process server's packets are parsed,
     // the server's world the rest of the time, so a life's saved state holds nothing of the
     // server's players. Only coop edit, the mode race servers run.
-    MOD(VARP, onlinelife, 0, 0, 1);
+    MOD(VARP, onlinelife, 0, 1, 1);
 
     struct lifeworld
     {

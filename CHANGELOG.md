@@ -12,6 +12,7 @@
 - Hub: the top row no longer overlaps; the map page's ghost buttons no longer cover the scrollbar.
 - Settings: Esc closes the colour picker instead of the whole screen; the split set name field no longer covers its label.
 - Speedbraten UI scale only goes as high as the window's shape can show; the loadout panel shrinks to fit the screen.
+- The run timer works on race servers out of the box (online life is on by default).
 
 ## v0.4.1
 
