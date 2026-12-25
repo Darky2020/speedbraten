@@ -206,7 +206,7 @@ static void fileuri(char *out, int len, const char *full)
 #endif
 
 // shows a file of the home dir in the OS's file browser, selected in it
-ICOMMAND(osrevealfile, "s", (char *name),
+static void osrevealfile(const char *name)
 {
     string full;
     copystring(full, findfile(name, "r"));
@@ -244,6 +244,7 @@ ICOMMAND(osrevealfile, "s", (char *name),
 #endif
     if(system(cmd) != 0) conoutf(CON_ERROR, "could not open %s", full);
 #endif
-});
+}
+ICOMMAND(osrevealfile, "s", (char *name), osrevealfile(name));
 
 #endif
