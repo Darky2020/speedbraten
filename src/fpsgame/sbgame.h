@@ -167,6 +167,7 @@ extern bool lifeworldsent;
 extern bool lifepaused();
 extern int lifegamespeed();
 extern bool lifebeside();
+extern bool ongameserver();
 extern void lifekilled();
 extern void lifedropsent();
 extern bool lifemapfile(const char *name);

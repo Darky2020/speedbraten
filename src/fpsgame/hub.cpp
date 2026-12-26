@@ -2052,6 +2052,8 @@ namespace game
     }
 
     // keeps the channel open while hubhost is set; mirrors witnessupdate's key handling
+    void hubspectateafterleave();
+
     void hubupdate()
     {
         watchleaveupdate();
@@ -2126,7 +2128,8 @@ namespace game
                 copystring(hubaskedname, ownname());
                 hubsendtext(HM_SETNAME, ownname());
             }
-            if(spectating() && remote) hubspectateleave();
+            if(spectating() && ongameserver()) hubspectateleave();
+            hubspectateafterleave();
             sendviewend();
             sendstatus();
             sendserver();
@@ -2796,12 +2799,21 @@ namespace game
         defformatstring(cmd, "connect %s %d", p->serverhost, p->serverport);
         execute(cmd);
     });
+    // the hub player to spectate once the game server has been left (disconnecting takes a moment)
+    static uint specafterleave = 0;
+    void hubspectateafterleave()
+    {
+        if(!specafterleave || ongameserver()) return;
+        hubplayer *p = hubready() ? findplayer(specafterleave) : NULL;
+        specafterleave = 0;
+        if(p) spectateplayer(*p);
+    }
     ICOMMAND(hubspectate, "i", (int *id),
     {
         if(!hubready()) { conoutf(CON_ERROR, "not connected to the hub"); return; }
-        if(remote) { conoutf(CON_ERROR, "leave the game server first"); return; }
         hubplayer *p = findplayer(uint(*id));
         if(!p || p->id == hubmyid) { conoutf(CON_ERROR, "no such player"); return; }
+        if(ongameserver()) { specafterleave = p->id; execute("disconnect"); return; }
         spectateplayer(*p);
     });
     // nextfollow while spectating a hub player: the next (dir 1) or previous (dir -1) other player
@@ -2871,7 +2883,7 @@ namespace game
         if(!hubready()) { conoutf(CON_ERROR, "not connected to the hub"); return; }
         hubplayer *p = findplayer(id);
         if(!p || !p->lobby) { conoutf(CON_ERROR, "that player isn't playing a map"); return; }
-        if(remote) execute("disconnect");
+        if(ongameserver()) execute("disconnect");
         playalonglobby = p->lobby;
         playalongat = totalmillis;
         // back on one's own map first: the join may be refused

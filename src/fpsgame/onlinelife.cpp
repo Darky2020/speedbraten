@@ -92,6 +92,8 @@ namespace game
     // shots and clock are the life's world's, not the server's
     extern bool lifeparked;
     bool lifebeside() { return (lifesession || lifeparked) && !lifelocal; }
+    // remote is false while the life's world is active, though the player is still on the server
+    bool ongameserver() { return remote || (lifelocal && lifeother.remote); }
     // parsing the server's messages while parked on it: none of them reach the loaded map
     bool parkedbeside() { return lifeparked && !lifelocal; }
 
