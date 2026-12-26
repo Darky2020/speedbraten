@@ -1193,8 +1193,9 @@ namespace game
     static void sendstatus()
     {
         int state = clientmap[0] ? HUBSTATE_PLAYING : HUBSTATE_MENU, mode = clientmap[0] ? gamemode : 0;
-        // the kind "replay": watching a replay file, which the hub passes on like any kind
-        const char *kind = replayviewon() ? "replay" : runkind();
+        // the kind "replay": watching a replay file, which the hub passes on like any kind; a race
+        // server's game is a race, whose rules the server keeps
+        const char *kind = replayviewon() ? "replay" : onraceserver() ? "race" : runkind();
         if(state == hubsentstate && mode == hubsentmode && !strcmp(clientmap, hubsentmap) && !strcmp(kind, hubsentkind)) return;
         vector<uchar> p;
         sbr2::byteswriter w(p);

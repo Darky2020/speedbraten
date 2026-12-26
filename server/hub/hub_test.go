@@ -519,12 +519,14 @@ func TestFinish(t *testing.T) {
 	}
 }
 
-func (c *client) status(mapname string, mode int64) {
+func (c *client) status(mapname string, mode int64) { c.statuskind(mapname, mode, "flagrun") }
+
+func (c *client) statuskind(mapname string, mode int64, kind string) {
 	var w writer
 	w.u(StatePlaying)
 	w.str(mapname)
 	w.s(mode)
-	w.str("flagrun")
+	w.str(kind)
 	c.send(MsgStatus, w.b)
 }
 

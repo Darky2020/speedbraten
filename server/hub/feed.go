@@ -65,12 +65,35 @@ func (h *Hub) feedMap(p *player) {
 	p.playPosted = p.state == StateMenu || p.mapname == ""
 }
 
+// feedable: p's play is posted: a run, a replay, or a game on a listed (race) server. A status
+// without a kind elsewhere is some other map, locally or on another server.
+func feedable(p *player) bool { return p.kind != "" || p.server != nil }
+
+// playKind is the kind posted: listed servers are race servers, whose clients may name no kind
+func playKind(p *player) string {
+	if p.kind == "" && p.server != nil {
+		return "race"
+	}
+	return p.kind
+}
+
+// playLabel is what follows the map: "(race, coop edit) on <server>"
+func playLabel(p *player) string {
+	k := board.Key{Map: p.mapname, Kind: playKind(p), Mode: int(p.mode)}
+	text := "(" + k.KindLabel() + ")"
+	if p.server != nil {
+		text += " on " + feedName(p.server.Label)
+	}
+	return text
+}
+
 func feedPlayKey(p *player) string {
 	return fmt.Sprintf("%s\x00%s\x00%d\x00%s", p.key, p.mapname, p.mode, p.kind)
 }
 
 func samePlay(a, b *player) bool {
-	return a.mapname == b.mapname && a.mode == b.mode && a.kind == b.kind
+	sameServer := (a.server == nil) == (b.server == nil) && (a.server == nil || *a.server == *b.server)
+	return a.mapname == b.mapname && a.mode == b.mode && playKind(a) == playKind(b) && sameServer
 }
 
 // feedPlaying posts who has stayed on a map for FeedPlayAfter, one line for lobby members on the
@@ -86,7 +109,7 @@ func (h *Hub) feedPlaying(now time.Time) {
 	}
 	var due []*player
 	for _, p := range h.players {
-		if p.name != "" && !p.playPosted && p.state != StateMenu && p.mapname != "" && now.Sub(p.playSince) >= FeedPlayAfter {
+		if p.name != "" && !p.playPosted && p.state != StateMenu && p.mapname != "" && feedable(p) && now.Sub(p.playSince) >= FeedPlayAfter {
 			due = append(due, p)
 		}
 	}
@@ -99,7 +122,7 @@ func (h *Hub) feedPlaying(now time.Time) {
 		if l := p.lobby; l != nil && !p.watching {
 			for _, m := range l.members {
 				switch {
-				case m == p || m.name == "" || m.state == StateMenu || !samePlay(m, p):
+				case m == p || m.name == "" || m.state == StateMenu || !feedable(m) || !samePlay(m, p):
 				case m.playPosted:
 					with = append(with, m)
 				default:
@@ -119,7 +142,7 @@ func (h *Hub) feedPlaying(now time.Time) {
 			continue
 		}
 		k := board.Key{Map: p.mapname, Kind: p.kind, Mode: int(p.mode)}
-		text := fmt.Sprintf("%s %s %s playing %s (%s)", kindEmoji(p.kind), andList(names), plural(len(names), "is", "are"), feedName(k.MapLabel()), k.KindLabel())
+		text := fmt.Sprintf("%s %s %s playing %s %s", kindEmoji(playKind(p)), andList(names), plural(len(names), "is", "are"), feedName(k.MapLabel()), playLabel(p))
 		if len(with) > 0 {
 			var others []string
 			for _, m := range with {

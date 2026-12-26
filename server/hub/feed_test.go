@@ -1,6 +1,8 @@
 package hub
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -141,6 +143,15 @@ func TestFeedPlaying(t *testing.T) {
 		t.Fatalf("posted twice: %q", posts)
 	}
 
+	// a map that is no run (no kind: another server's game, or no run rules locally) is not posted
+	b.statuskind("complex", 0, "")
+	f.waitMap("bob", "complex")
+	f.clock.add(FeedPlayAfter)
+	f.h.FeedTick()
+	if posts := feed.take(); len(posts) != 0 {
+		t.Fatalf("posted a map without a kind: %q", posts)
+	}
+
 	// lobby members on the same map share one line
 	a.mapmsg(MsgLobbyCreate, "forge", 17)
 	l := b.expectLobby()
@@ -190,6 +201,55 @@ func TestFeedPlaying(t *testing.T) {
 	if posts := feed.take(); len(posts) != 1 || posts[0] != "🚩 carol is playing dust2 (flagrun, effic ctf)" {
 		t.Fatalf("after FeedReplay: %q", posts)
 	}
+}
+
+// A game on a listed server is posted as a race with the server's name, whether or not its client
+// names the kind.
+func TestFeedPlayingOnServer(t *testing.T) {
+	f, feed := newFeedFixture(t)
+	path := filepath.Join(t.TempDir(), "servers.txt")
+	os.WriteFile(path, []byte("1.2.3.4 28785 speedyruns race 1\n"), 0o644)
+	f.h.cfg.Servers = path
+	a := f.connect(newKey(), "1.1.1.1", "alice")
+	b := f.connect(newKey(), "2.2.2.2", "bob")
+	f.h.FeedTick()
+	feed.take()
+
+	a.server("1.2.3.4", 28785, 3)
+	a.statuskind("jungle_race-ie", 1, "")
+	b.server("1.2.3.4", 28785, 4)
+	b.statuskind("Xtrap-Race-15", 1, "race")
+	f.waitMap("alice", "jungle_race-ie")
+	f.waitMap("bob", "Xtrap-Race-15")
+	f.waitServer("alice")
+	f.waitServer("bob")
+	f.clock.add(FeedPlayAfter)
+	f.h.FeedTick()
+	posts := feed.take()
+	want := []string{`🏁 alice is playing jungle\_race\-ie (race, coop edit) on speedyruns race 1`, `🏁 bob is playing Xtrap\-Race\-15 (race, coop edit) on speedyruns race 1`}
+	if len(posts) != 2 || posts[0] != want[0] || posts[1] != want[1] {
+		t.Fatalf("posts %q, want %q", posts, want)
+	}
+}
+
+// waitServer waits until the hub has the named player on a listed server
+func (f *fixture) waitServer(name string) {
+	f.t.Helper()
+	for i := 0; i < 200; i++ {
+		f.h.mu.Lock()
+		on := false
+		for _, p := range f.h.players {
+			if p.name == name && p.server != nil {
+				on = true
+			}
+		}
+		f.h.mu.Unlock()
+		if on {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	f.t.Fatalf("%s is on no server", name)
 }
 
 func TestFeedRecords(t *testing.T) {
