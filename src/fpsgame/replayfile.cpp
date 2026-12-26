@@ -2958,6 +2958,7 @@ namespace game
         else if(!strcmp(field, "map")) result(r.map);
         else if(!strcmp(field, "maps")) intret(r.maps);
         else if(!strcmp(field, "mode")) result(server::modename(r.mode, "?"));
+        else if(!strcmp(field, "modenum")) intret(r.mode);
         else if(!strcmp(field, "flagrun")) intret(r.flagrun);
         else if(!strcmp(field, "race")) intret(r.race);
         else if(!strcmp(field, "splices")) intret(r.splices);

@@ -23,7 +23,7 @@ namespace game
     struct reprow
     {
         string file, name, date, time, map, mode, player, runtime, length, size, verdict;
-        int maps, flagrun, race, splices, finished, kept, pb, assisted, outdated;
+        int maps, modenum, flagrun, race, splices, finished, kept, pb, assisted, outdated;
         bool verdictread;
     };
 
@@ -74,6 +74,7 @@ namespace game
         field(i, "length", r.length, sizeof(r.length));
         field(i, "size", r.size, sizeof(r.size));
         r.maps = intfield(i, "maps");
+        r.modenum = intfield(i, "modenum");
         r.flagrun = intfield(i, "flagrun");
         r.race = intfield(i, "race");
         r.splices = intfield(i, "splices");
@@ -444,7 +445,7 @@ namespace game
         sbui::text(title, x, banner.y + banner.h - pt(64), pt(24), 0xFFFFFF, 255, w - sbw - pt(8));
         if(r.finished && sbui::iconbutton(box(panel.x + panel.w - pad - sbw, banner.y + pt(12), sbw, pt(34)), "stopwatch", "stats", pt(15), CONTROL, TEXT, CONTROLHOVER))
         {
-            defformatstring(cmd, "stats %s %s -1", escapestring(r.map), r.flagrun ? "flagrun" : r.race ? "race" : "sp");
+            defformatstring(cmd, "stats %s %s %d", escapestring(r.map), r.flagrun ? "flagrun" : r.race ? "race" : "sp", r.race ? 0 : r.modenum);
             sbui::run(cmd);
             return -1;
         }
