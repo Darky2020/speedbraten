@@ -61,6 +61,7 @@ namespace game
         "  idle INTEGER NOT NULL,"   // longest stretch of ticks without an input event
         "  replay TEXT);"            // replay file, NULL without one
         "CREATE INDEX IF NOT EXISTS attempts_map ON attempts(map, kind, finished);"
+        "CREATE INDEX IF NOT EXISTS attempts_replay ON attempts(replay);"
         // the splits of a run in the order they fired, per split set ('' the default); prev is the
         // split before ('' at the start) and segment the ticks since it. A finished run's splits of
         // every set end with one named finish.
@@ -119,6 +120,8 @@ namespace game
             sqlite3_exec(db, "ALTER TABLE attempts ADD COLUMN side INTEGER", NULL, NULL, NULL);
             // splits recorded before split sets belong to the default set
             sqlite3_exec(db, "ALTER TABLE splits ADD COLUMN splitset TEXT NOT NULL DEFAULT ''", NULL, NULL, NULL);
+            // after the columns it covers exist: the replay browser lists assisted runs' replays
+            dbexec("CREATE INDEX IF NOT EXISTS attempts_assisted ON attempts(replay) WHERE assisted AND replay IS NOT NULL");
         }
         return db;
     }
