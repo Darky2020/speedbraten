@@ -1,9 +1,16 @@
 # Changelog
 
-## Unreleased
+## v0.4.3
 
-- Hub: joining a lobby while on a game server leaves the server first, and the lobby's map always loads.
-- Watching a replay or demo while on a game server leaves the server and rejoins it afterwards.
+- Race start window: pick the race start with < and >, or click one in the world.
+- Keys for the race start window and for picking a start in the world.
+- Hub: spectating someone or joining their lobby while on a game server leaves the server first.
+- Race servers: watch a replay without leaving the server.
+- Watching a replay or demo on other game servers leaves the server and rejoins it afterwards.
+- Race servers: leaving edit mode gets the server's map again, so runs count.
+- Replays: stats opened from a replay show the replay's mode.
+- Server browser: favourites tabs are spaced out.
+- The replay browser opens faster with many runs.
 
 ## v0.4.2
 
