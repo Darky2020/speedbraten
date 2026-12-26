@@ -602,6 +602,8 @@ namespace game
     // blobwatch [file1 file2 ..]
     ICOMMAND(blobwatch, "s", (char *list),
     {
+        defformatstring(cmd, "blobwatch %s", escapestring(list));
+        if(leaveservertowatch(cmd)) return;
         vector<char *> names;
         explodelist(list, names);
         vector<const char *> files;

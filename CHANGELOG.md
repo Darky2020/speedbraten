@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Hub: joining a lobby while on a game server leaves the server first, and the lobby's map always loads.
+- Watching a replay or demo while on a game server leaves the server and rejoins it afterwards.
+
 ## v0.4.2
 
 - Server browser: favourite servers in the wc-ng client too.

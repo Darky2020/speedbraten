@@ -3003,7 +3003,9 @@ namespace game
 
     ICOMMAND(replayplay, "i", (int *i),
     {
-        if(!replaylist.inrange(*i) || multiplayer(false)) return;
+        if(!replaylist.inrange(*i)) return;
+        defformatstring(cmd, "replayplay %d", *i);
+        if(leaveservertowatch(cmd)) return;
         inputrun run;
         replayinfo info;
         if(!readreplay(replaylist[*i].file, &run, info)) { conoutf(CON_ERROR, "could not read %s", replaylist[*i].file); return; }

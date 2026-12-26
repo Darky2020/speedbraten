@@ -228,4 +228,7 @@ extern int cleanupdeletions();     // counts deletions, so a list of replays kno
 struct hubchatline { int scope; time_t at; char line[1280]; }; // scope: HUBCHAT_GLOBAL or HUBCHAT_LOBBY; at: when it arrived; line has colour codes
 extern const vector<hubchatline> &hubchatlines();
 extern bool hubconnected();
+extern bool leaveservertowatch(const char *cmd);
+extern const char *watchleftserver();
+extern void rejoinserver(const char *addr);
 extern bool hubinlobby();

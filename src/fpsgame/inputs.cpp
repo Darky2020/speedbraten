@@ -43,7 +43,7 @@ namespace game
     static bool replayviewing = false, replayviewpaused = false, replayviewfast = false, replayviewslow = false, replayreturnui = false;
     static int replayfastrest = 0; // game time owed to the fast-forward, below one tick
     static inputrun replayviewrun;
-    static string replayviewfile = "", replayreturnmap = "";
+    static string replayviewfile = "", replayreturnmap = "", replayreturnserver = "";
     static int replayreturnmode = INT_MAX, replayseektarget = -1;
     struct viewstate { int tick, attempt; vector<uchar> state; };
     static vector<viewstate *> viewstates;
@@ -871,6 +871,7 @@ namespace game
         if(!replayviewing)
         {
             copystring(replayreturnmap, connected ? getclientmap() : "");
+            copystring(replayreturnserver, watchleftserver());
             replayreturnmode = gamemode;
             replayreturnui = sbui::claimreturn();
         }
@@ -906,7 +907,8 @@ namespace game
             releasecontrols();
         }
         uint spectated = spectatepausedtarget();
-        if(replayreturnmap[0]) changemap(replayreturnmap, replayreturnmode);
+        if(replayreturnserver[0]) rejoinserver(replayreturnserver);
+        else if(replayreturnmap[0]) changemap(replayreturnmap, replayreturnmode);
         else execute("disconnect");
         hubspectateresume(spectated);
         if(replayreturnui) sbui::returntoscreens();
@@ -1287,6 +1289,15 @@ namespace game
     ICOMMAND(replayseek, "i", (int *seconds), seekreplay(*seconds));
     ICOMMAND(replayrestart, "", (), restartreplayview());
     ICOMMAND(replayleave, "", (), leavereplayview());
+    ICOMMAND(replaywatch, "s", (char *file),
+    {
+        defformatstring(cmd, "replaywatch %s", escapestring(file));
+        if(leaveservertowatch(cmd)) return;
+        inputrun run;
+        replayinfo info;
+        if(!readreplay(file, &run, info)) { conoutf(CON_ERROR, "could not read %s", file); return; }
+        viewinputrun(run, file);
+    });
     ICOMMAND(replayviewing, "", (), intret(replayviewing ? 1 : 0));
     float replayviewclock()
     {

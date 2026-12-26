@@ -102,6 +102,8 @@ namespace game
     static int playalongat = 0;
     enum { PLAYALONGWAIT = 5000 };
     static bool playalongreload = false; // load the lobby's map even if it is the one being replayed
+    // a joined lobby whose map loads once the game server has let go of the player
+    static uint lobbyloadpending = 0;
     // a host map change waiting for the follower's run to end, and when a run last ran
     static bool followpending = false;
     static int lastrunning = -FOLLOWDELAY;
@@ -187,6 +189,48 @@ namespace game
         return true;
     }
 
+    // Watching needs the local game. On a game server, leaveservertowatch disconnects and runs the
+    // watch command once the disconnect is through; the replay or demo that command starts takes
+    // the server's address (watchleftserver) and connects back to it when it is left.
+    static string watchafterleave = "", watchleaving = "", watchleft = "";
+    static int watchleaveat = 0;
+    enum { WATCHLEAVEWAIT = 10000 };
+
+    bool leaveservertowatch(const char *cmd)
+    {
+        if(!remote) return false;
+        const ENetAddress *a = connectedpeer();
+        char ip[64];
+        if(!a || enet_address_get_host_ip(a, ip, sizeof(ip)) < 0) return false;
+        formatstring(watchleaving, "%s %d", ip, a->port);
+        copystring(watchafterleave, cmd);
+        watchleaveat = totalmillis;
+        conoutf("\f2leaving the server to watch: you rejoin it afterwards");
+        execute("disconnect");
+        return true;
+    }
+
+    static void watchleaveupdate()
+    {
+        if(!watchafterleave[0]) return;
+        if(remote) { if(totalmillis - watchleaveat > WATCHLEAVEWAIT) watchafterleave[0] = '\0'; return; }
+        string cmd;
+        copystring(cmd, watchafterleave);
+        watchafterleave[0] = '\0';
+        copystring(watchleft, watchleaving);
+        execute(cmd);
+        watchleft[0] = '\0';
+    }
+
+    const char *watchleftserver() { return watchleft; }
+
+    void rejoinserver(const char *addr)
+    {
+        execute("disconnect");
+        defformatstring(cmd, "connect %s", addr);
+        execute(cmd);
+    }
+
     static void useboardreplay(const char *file, bool watch, const char *label)
     {
         if(!watch)
@@ -197,11 +241,8 @@ namespace game
             execute(cmd);
             return;
         }
-        if(multiplayer(false)) { conoutf(CON_ERROR, "leave the server to watch a replay"); return; }
-        inputrun run;
-        replayinfo info;
-        if(!readreplay(file, &run, info)) { conoutf(CON_ERROR, "could not read %s", file); return; }
-        viewinputrun(run, file);
+        defformatstring(cmd, "replaywatch %s", escapestring(file));
+        execute(cmd);
     }
 
     static void shareddata(uint id, int size, int offset, const uchar *data, int len)
@@ -217,7 +258,7 @@ namespace game
     }
 
     // the legacy demo being watched, and the map to go back to when leaving it ("": disconnect)
-    static string legacydemoname = "", legacyreturnmap = "", legacydemoholder = "";
+    static string legacydemoname = "", legacyreturnmap = "", legacydemoholder = "", legacyreturnserver = "";
     static int legacyreturnmode = 0;
     static bool legacyreturnui = false;
     static bool legacydemoon = false, legacydemostarted = false; // started: the demo's map has loaded
@@ -240,7 +281,8 @@ namespace game
     {
         legacydemoon = false;
         uint spectated = spectatepausedtarget();
-        if(legacyreturnmap[0]) changemap(legacyreturnmap, legacyreturnmode);
+        if(legacyreturnserver[0]) rejoinserver(legacyreturnserver);
+        else if(legacyreturnmap[0]) changemap(legacyreturnmap, legacyreturnmode);
         else execute("disconnect");
         hubspectateresume(spectated);
         if(legacyreturnui) sbui::returntoscreens();
@@ -307,11 +349,13 @@ namespace game
     static void uselegacyfile(int what, const char *file, const char *label)
     {
         if(what == LEGACY_GHOST) { useboardreplay(file, false, label); return; }
-        if(multiplayer(false)) { conoutf(CON_ERROR, "leave the server to watch the demo"); return; }
+        defformatstring(cmd, "hublegacydemowatch %s", escapestring(file));
+        if(leaveservertowatch(cmd)) return;
         if(!legacydemoactive())
         {
             spectatepause();
             copystring(legacyreturnmap, connected && !m_demo ? getclientmap() : "");
+            copystring(legacyreturnserver, watchleftserver());
             legacyreturnmode = gamemode;
             legacyreturnui = sbui::claimreturn();
         }
@@ -322,6 +366,8 @@ namespace game
         legacydemostarted = false;
         playlegacydemo();
     }
+
+    ICOMMAND(hublegacydemowatch, "s", (char *file), uselegacyfile(LEGACY_DEMO, file, ""));
 
     static void legacydata(const char *map, int mode, int what, int size, int offset, const uchar *data, int len)
     {
@@ -817,6 +863,7 @@ namespace game
         rejoinlobby = 0;
         spectatepausedtarget();
         playalonglobby = 0;
+        lobbyloadpending = 0;
         followpending = false;
         lobbyghostsclear();
         spectateend("lost the connection to the hub");
@@ -1106,7 +1153,8 @@ namespace game
     // the mode the run is played in, which lobbies keep, and the one its board is kept under
     static int runplaymode() { const inputattempt *a = inputrunfirst(); return a && a->map[0] ? a->mode : gamemode; }
     static int runmode() { return boardmode(runkind(), runplaymode()); }
-    static bool onlobbymap(const hublobby &l) { return !strcmp(l.map, runmap()) && l.mode == runplaymode(); }
+    // the last run outlives a disconnect, so the menu is never on a map
+    static bool onlobbymap(const hublobby &l) { return clientmap[0] && !strcmp(l.map, runmap()) && l.mode == runplaymode(); }
 
     // loads a lobby's map with the rules its host plays it under, unless it is already loaded
     static void loadlobbymap(const hublobby &l, bool force = false)
@@ -1287,6 +1335,14 @@ namespace game
         runtimerticks(running);
         if(running) conoutf("\f2%s picked %s (%s): you follow when this run ends", playername(now.host), runlabel(now.map), kindormode(now.kind, now.mode));
         followpending = true;
+    }
+
+    static void lobbyloadupdate()
+    {
+        if(!lobbyloadpending || remote) return;
+        hublobby *l = findlobby(lobbyloadpending);
+        lobbyloadpending = 0;
+        if(l && hasmember(*l, hubmyid) && l->map[0] && !spectating()) loadlobbymap(*l, true);
     }
 
     // follows the host's map once the player's run has been over for FOLLOWDELAY
@@ -1584,7 +1640,8 @@ namespace game
                     if(playalonglobby == l.id && hasmember(l, hubmyid))
                     {
                         playalonglobby = 0;
-                        if(l.map[0] && !remote) loadlobbymap(l, playalongreload);
+                        if(l.map[0] && remote) lobbyloadpending = l.id;
+                        else if(l.map[0]) loadlobbymap(l, playalongreload);
                         playalongreload = false;
                     }
                     if(old) { old->host = l.host; old->mode = l.mode; copystring(old->map, l.map); copystring(old->kind, l.kind); old->members.setsize(0); old->members.put(l.members.getbuf(), l.members.length()); old->specs.setsize(0); old->specs.put(l.specs.getbuf(), l.specs.length()); old->watched.setsize(0); old->watched.put(l.watched.getbuf(), l.watched.length()); }
@@ -1972,6 +2029,7 @@ namespace game
     // keeps the channel open while hubhost is set; mirrors witnessupdate's key handling
     void hubupdate()
     {
+        watchleaveupdate();
         if(mapdownloadversion && totalmillis - mapdownloadat > MAPVERSIONWAIT)
         {
             string hex;
@@ -2051,6 +2109,7 @@ namespace game
             sendaway();
             askthumbs();
             autolobby();
+            lobbyloadupdate();
             followupdate();
             sendpos();
             sendruntime();
@@ -2785,9 +2844,9 @@ namespace game
     static void playalong(uint id)
     {
         if(!hubready()) { conoutf(CON_ERROR, "not connected to the hub"); return; }
-        if(remote) { conoutf(CON_ERROR, "leave the game server first"); return; }
         hubplayer *p = findplayer(id);
         if(!p || !p->lobby) { conoutf(CON_ERROR, "that player isn't playing a map"); return; }
+        if(remote) execute("disconnect");
         playalonglobby = p->lobby;
         playalongat = totalmillis;
         // back on one's own map first: the join may be refused

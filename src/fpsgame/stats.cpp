@@ -910,7 +910,9 @@ namespace game
 
     ICOMMAND(statsplay, "i", (int *i),
     {
-        if(!attemptlist.inrange(*i) || !attemptlist[*i].replay[0] || multiplayer(false)) return;
+        if(!attemptlist.inrange(*i) || !attemptlist[*i].replay[0]) return;
+        defformatstring(cmd, "statsplay %d", *i);
+        if(leaveservertowatch(cmd)) return;
         inputrun run;
         replayinfo info;
         if(!readreplay(attemptlist[*i].replay, &run, info)) { conoutf(CON_ERROR, "could not read %s", attemptlist[*i].replay); return; }
@@ -920,7 +922,8 @@ namespace game
     // statsplayid id: watches the replay of the attempt with that id
     ICOMMAND(statsplayid, "i", (int *id),
     {
-        if(multiplayer(false)) return;
+        defformatstring(cmd, "statsplayid %d", *id);
+        if(leaveservertowatch(cmd)) return;
         sqlite3_stmt *st = prepare("SELECT replay FROM attempts WHERE id = ?");
         if(!st) return;
         sqlite3_bind_int(st, 1, *id);
@@ -937,7 +940,8 @@ namespace game
     // statsblob [id id ..]: watches the replays of these attempts together (blobwatch)
     static void statsblob(const char *list)
     {
-        if(multiplayer(false)) return;
+        defformatstring(cmd, "statsblob %s", escapestring(list));
+        if(leaveservertowatch(cmd)) return;
         sqlite3_stmt *st = prepare("SELECT replay FROM attempts WHERE id = ?");
         if(!st) return;
         vector<char *> ids, files;
@@ -973,7 +977,9 @@ namespace game
         bool found = statspbreplay(map, kind, *mode, false, side, file);
         if(found) { stream *f = openrawfile(path(file, true), "rb"); found = f != NULL; delete f; }
         if(*check) { intret(found ? 1 : 0); return; }
-        if(!found || multiplayer(false)) return;
+        if(!found) return;
+        defformatstring(cmd, "statswatchpb %s %s %d 0", escapestring(map), escapestring(kind), *mode);
+        if(leaveservertowatch(cmd)) return;
         inputrun run;
         replayinfo info;
         if(!readreplay(file, &run, info)) { conoutf(CON_ERROR, "could not read %s", file); return; }
