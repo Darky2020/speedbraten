@@ -629,19 +629,26 @@ namespace game
     // the hub drops a player who sends more than MsgRate (30) messages a second
     enum { THUMBSINFLIGHT = 4, THUMBASKINTERVAL = 1000/15 };
 
-    static int localthumbsize(const char *name)
+    // the size of each race map's downloaded picture, by racemaps index, -1: not read yet. The maps
+    // screen asks for the missing pictures every frame, and opening every file each time is slow.
+    static vector<int> localthumbsizes;
+
+    static int localthumbsize(int i)
     {
-        defformatstring(file, "hubmaps/packages/base/%s.jpg", name);
-        stream *f = openrawfile(path(file, true), "rb");
-        if(!f) return 0;
-        int size = int(f->size());
-        delete f;
-        return size;
+        while(localthumbsizes.length() <= i) localthumbsizes.add(-1);
+        if(localthumbsizes[i] < 0)
+        {
+            defformatstring(file, "hubmaps/packages/base/%s.jpg", racemaps[i]);
+            stream *f = openrawfile(path(file, true), "rb");
+            localthumbsizes[i] = f ? int(f->size()) : 0;
+            delete f;
+        }
+        return localthumbsizes[i];
     }
 
     static void missingthumbs(vector<int> &out)
     {
-        loopv(racemaps) if(racethumbsizes.inrange(i) && racethumbsizes[i] > 0 && localthumbsize(racemaps[i]) != racethumbsizes[i]) out.add(i);
+        loopv(racemaps) if(racethumbsizes.inrange(i) && racethumbsizes[i] > 0 && localthumbsize(i) != racethumbsizes[i]) out.add(i);
     }
 
     // "count bytes" of the race map pictures this player lacks
@@ -689,7 +696,12 @@ namespace game
         thumbsgot++;
         thumbsgotbytes += max(len, 0);
         bool valid = len > 0 && hubmapname(name);
-        loopv(racemaps) if(!strcmp(racemaps[i], name)) { valid = valid && racethumbsizes.inrange(i); break; }
+        loopv(racemaps) if(!strcmp(racemaps[i], name))
+        {
+            valid = valid && racethumbsizes.inrange(i);
+            if(localthumbsizes.inrange(i)) localthumbsizes[i] = -1;
+            break;
+        }
         if(valid)
         {
             defformatstring(file, "hubmaps/packages/base/%s.jpg", name);
@@ -1873,6 +1885,7 @@ namespace game
                     racemapcrcs.setsize(0);
                     loopv(racemaps) loopj(2) racemapcrcs.add(r.left() ? uint(r.var()) : 0);
                     racethumbsizes.setsize(0);
+                    localthumbsizes.setsize(0);
                     loopv(racemaps) racethumbsizes.add(r.left() ? int(r.var()) : 0);
                     if(!r.ok) { racemapcrcs.setsize(0); racethumbsizes.setsize(0); }
                     break;
