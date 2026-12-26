@@ -493,7 +493,11 @@ void favpickrow(g3d_gui *g)
     defformatstring(title, "add %s to: ", favpick->sdesc[0] ? favpick->sdesc : favpick->name);
     g->text(title, 0xFFFF80);
     int chosen = -1;
-    loopv(favtabs) if(g->button(favtabs[i], 0x80FF80)&G3D_UP) chosen = i;
+    loopv(favtabs)
+    {
+        if(i) g->space(2);
+        if(g->button(favtabs[i], 0x80FF80)&G3D_UP) chosen = i;
+    }
     g->space(2);
     bool cancel = (g->button("cancel", 0xFF8080)&G3D_UP) != 0;
     g->poplist();
