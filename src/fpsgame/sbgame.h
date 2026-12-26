@@ -173,6 +173,14 @@ extern bool lifemapfile(const char *name);
 extern bool lifewanted(const char *name, int mode);
 extern void onlinelifestart(const char *mapname, int mode);
 extern void lifeend(const char *why);
+extern bool lifeparked;
+extern bool parkedbeside();
+extern bool onlinelifepark();
+extern void onlinelifeunpark();
+extern void onlinelifeparkend();
+extern void onlinelifeparkedspectator(bool on);
+extern void onlinelifeparkedspawn(int lifesequence, int gun);
+extern bool inputreplaymap(const char *name);
 extern void lifequeuemsg(int type, const uchar *buf, int len, int mcn, bool reliable);
 extern bool onlinelifemapchange(const char *name, int mode, bool items);
 extern void onlinelifemapready(const char *name);
@@ -228,7 +236,7 @@ extern int cleanupdeletions();     // counts deletions, so a list of replays kno
 struct hubchatline { int scope; time_t at; char line[1280]; }; // scope: HUBCHAT_GLOBAL or HUBCHAT_LOBBY; at: when it arrived; line has colour codes
 extern const vector<hubchatline> &hubchatlines();
 extern bool hubconnected();
-extern bool leaveservertowatch(const char *cmd);
+extern bool leaveservertowatch(const char *cmd, bool park = true);
 extern const char *watchleftserver();
 extern void rejoinserver(const char *addr);
 extern bool hubinlobby();

@@ -10,6 +10,8 @@ namespace game
     extern vector<uchar> messages;
     extern int messagecn, messagereliable, sessionid, mastermode, gamespeed, lastping;
     extern bool connected, remote, gamepaused, sendcrc, senditemstoserver;
+    extern void changemapserv(const char *name, int mode);
+    extern int nextmode;
 
     // the map the server sent (lifesentmap) and the file it was saved to (lifesentfile), kept
     // while the server plays it so that lives can load it under its real name
@@ -79,7 +81,7 @@ namespace game
 
     void lifeleave()
     {
-        if(!lifelocal) return;
+        if(!lifelocal || lifeparked) return;
         lifedyncache.setsize(0);
         if(!savedynentcache(lifedyncache)) lifedyncache.setsize(0);
         swapworlds();
@@ -88,7 +90,10 @@ namespace game
 
     // parsing the real server's messages while a life is played: the player's life, items,
     // shots and clock are the life's world's, not the server's
-    bool lifebeside() { return lifesession && !lifelocal; }
+    extern bool lifeparked;
+    bool lifebeside() { return (lifesession || lifeparked) && !lifelocal; }
+    // parsing the server's messages while parked on it: none of them reach the loaded map
+    bool parkedbeside() { return lifeparked && !lifelocal; }
 
     // the server killed the player (its podium, a forced death): the life ends the same way,
     // as a recorded suicide so that the life's replay plays it back
@@ -97,6 +102,7 @@ namespace game
 
     void lifekilled()
     {
+        if(lifeparked) return;
         serverdeadsince = totalmillis;
         if(player1->state == CS_ALIVE) queueinput(INPUT_COMMAND, 0, "suicide");
     }
@@ -158,7 +164,7 @@ namespace game
     // addmsg's queueing: outside a life everything goes to the one server; inside, by message type
     void lifequeuemsg(int type, const uchar *buf, int len, int mcn, bool reliable)
     {
-        int dest = lifelocal ? lifemsgdest(type) : LIFEMSG_HERE;
+        int dest = lifelocal && !lifeparked ? lifemsgdest(type) : LIFEMSG_HERE;
         if(dest != LIFEMSG_OTHER) queuemsg(messages, messagecn, messagereliable, buf, len, mcn, reliable);
         if(!lifelocal && type == N_SPAWN) serverdeadsince = -1;
         if(dest == LIFEMSG_HERE) return;
@@ -178,7 +184,7 @@ namespace game
 
     void onlinelifeteleport(fpsent *d, int tp, int td)
     {
-        if(!lifelocal || d != player1) return;
+        if(!lifelocal || lifeparked || d != player1) return;
         uchar buf[32];
         ucharbuf p(buf, sizeof(buf));
         putint(p, N_TELEPORT);
@@ -190,7 +196,7 @@ namespace game
 
     void onlinelifejumppad(fpsent *d, int jp)
     {
-        if(!lifelocal || d != player1) return;
+        if(!lifelocal || lifeparked || d != player1) return;
         uchar buf[32];
         ucharbuf p(buf, sizeof(buf));
         putint(p, N_JUMPPAD);
@@ -203,7 +209,7 @@ namespace game
     // explodes, and a server may refuse to respawn a player whose grenade is in the air.
     void onlinelifegrenadegone(fpsent *owner, int id)
     {
-        if(!lifelocal || owner != player1) return;
+        if(!lifelocal || lifeparked || owner != player1) return;
         uchar buf[32];
         ucharbuf p(buf, sizeof(buf));
         putint(p, N_EXPLODE);
@@ -218,7 +224,7 @@ namespace game
     // one while the player's grenade flies), and the life, already alive, would never ask again.
     void onlinelifespawncheck()
     {
-        if(!lifelocal || serverdeadsince < 0 || player1->state != CS_ALIVE) return;
+        if(!lifelocal || lifeparked || serverdeadsince < 0 || player1->state != CS_ALIVE) return;
         if(totalmillis - serverdeadsince < 500 || totalmillis - lastspawnretry < 500) return;
         lastspawnretry = totalmillis;
         uchar buf[8];
@@ -344,10 +350,121 @@ namespace game
         conoutf("local life ended: %s", why);
     }
 
+    // Parked: a replay watched on a race server. The server's world is set aside as during a life,
+    // the in-process server plays the replay as an offline game, and the server's packets are
+    // dropped. Race server players don't interact, so coming back is the server's map loaded again
+    // and a respawn.
+    bool lifeparked = false;
+    static string parkedmap = "";
+    static int parkedmode = 0;
+    static bool parkedmapchanged = false, parkeditems = false, parkedspectator = false;
+    // the server spawned the player while parked: the answer waits for its map (whose load resets
+    // the life sequence); gun -1: none
+    static int parkedspawnseq = 0, parkedspawngun = -1;
+
+    bool onlinelifepark()
+    {
+        if(lifeparked) return true;
+        if(!onraceserver()) return false;
+        copystring(parkedmap, getclientmap());
+        parkedmode = gamemode;
+        parkedmapchanged = parkeditems = parkedspectator = false;
+        parkedspawngun = -1;
+        lifeend("watching a replay");
+        lifeworld &o = lifeother;
+        o.clients.setsize(0);
+        o.players.setsize(0);
+        o.players.add(player1);
+        o.messages.setsize(0);
+        o.messagecn = o.clientnum = -1;
+        o.messagereliable = false;
+        o.lifesequence = 0;
+        o.privilege = PRIV_NONE;
+        o.sessionid = 0;
+        o.mastermode = MM_OPEN;
+        o.gamespeed = 100;
+        o.lastping = 0;
+        o.connected = o.remote = o.gamepaused = o.sendcrc = o.senditemstoserver = false;
+        swapworlds();
+        lifelocal = lifeparked = true;
+        cleardynentcache();
+        conoutf("\f2watching locally: the server keeps your place");
+        return true;
+    }
+
+    // back in the server's world without loading anything: the connection is ending
+    void onlinelifeparkend()
+    {
+        if(!lifeparked) return;
+        inputdisconnect();
+        lifedisconnect();
+        lifeparked = lifelocal = false;
+        swapworlds();
+        cleardynentcache();
+    }
+
+    void onlinelifeparkedspectator(bool on) { parkedspectator = on; }
+    void onlinelifeparkedspawn(int lifesequence, int gun) { parkedspawnseq = lifesequence; parkedspawngun = gun; }
+
+    // without a life the replay leaves player1 where and as it played: a spawn of the server's
+    // mode instead
+    static void parkedrespawn()
+    {
+        if(player1->state == CS_SPECTATOR) return;
+        player1->respawn();
+        player1->spawnstate(gamemode);
+        player1->state = CS_ALIVE;
+        pickgamespawn(player1);
+    }
+
+    static void parkedspawnanswer()
+    {
+        if(parkedspawngun < 0 || player1->state == CS_SPECTATOR) return;
+        player1->lifesequence = parkedspawnseq;
+        addmsg(N_SPAWN, "rcii", player1, player1->lifesequence, parkedspawngun);
+        parkedspawngun = -1;
+    }
+
+    // back on the server: its map loads again, or the one it changed to while the player watched
+    void onlinelifeunpark()
+    {
+        if(!lifeparked) return;
+        onlinelifeparkend();
+        if(!remote) return;
+        nextmode = parkedmode;
+        if(parkedspectator) player1->state = CS_SPECTATOR;
+        if(parkedmapchanged)
+        {
+            if(!onlinelifemapchange(parkedmap, parkedmode, parkeditems))
+            {
+                changemapserv(parkedmap, parkedmode);
+                if(parkeditems) entities::spawnitems();
+                else senditemstoserver = false;
+                parkedrespawn();
+            }
+        }
+        else if(!parkedmap[0]) return;
+        else if(lifewanted(parkedmap, parkedmode)) onlinelifestart(parkedmap, parkedmode);
+        else
+        {
+            changemapserv(parkedmap, parkedmode);
+            parkedrespawn();
+        }
+        parkedspawnanswer();
+    }
+
     // the server changed the map: a life on it starts instead of loading the map (true), or the map
     // loads as usual (false)
     bool onlinelifemapchange(const char *name, int mode, bool items)
     {
+        if(parkedbeside())
+        {
+            copystring(parkedmap, name);
+            parkedmode = mode;
+            parkeditems = items;
+            parkedmapchanged = true;
+            return true;
+        }
         if(!remote) return false;
         lifeend("the map changed");
         lifeworldsent = false;
@@ -434,6 +551,17 @@ namespace game
 
     void parsepacketremote(int chan, packetbuf &p)
     {
+        // parked: the server's world takes in its messages as beside a life; parsemessages keeps
+        // them off the loaded map (the replay's) and off player1
+        if(lifeparked)
+        {
+            swapworlds();
+            lifelocal = false;
+            parsepacketclient(chan, p);
+            swapworlds();
+            lifelocal = true;
+            return;
+        }
         bool live = lifelocal;
         lifeleave();
         parsepacketclient(chan, p);

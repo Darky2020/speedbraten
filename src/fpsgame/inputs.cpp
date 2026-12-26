@@ -907,7 +907,8 @@ namespace game
             releasecontrols();
         }
         uint spectated = spectatepausedtarget();
-        if(replayreturnserver[0]) rejoinserver(replayreturnserver);
+        if(lifeparked) onlinelifeunpark();
+        else if(replayreturnserver[0]) rejoinserver(replayreturnserver);
         else if(replayreturnmap[0]) changemap(replayreturnmap, replayreturnmode);
         else execute("disconnect");
         hubspectateresume(spectated);
@@ -2257,6 +2258,7 @@ namespace game
         versionwaiting = false;
     }
 
+    static bool replaymapchange = false; // inside playinputrun's own changemap
     void playinputrun(const inputrun &src, const char *file)
     {
         versionwaiting = false;
@@ -2277,10 +2279,22 @@ namespace game
         replaypending = true;
         replayedticks = 0;
         memset(lastreplayhash, 0, sizeof(lastreplayhash));
+        replaymapchange = true;
         changemap(first.map, first.mode);
+        replaymapchange = false;
     }
 
     bool inputreplayactive() { return replaying || replaypending; }
+    // whether a map load of this name is the replay's own: its first map, or one a later attempt of a
+    // chained replay plays
+    bool inputreplaymap(const char *name)
+    {
+        if(replaymapchange) return true;
+        if(!replaying && !replaypending) return false;
+        for(int i = max(replayattempt, 0); i < replaydata.attempts.length(); i++)
+            if(!strcmp(replaydata.attempts[i]->map, name)) return true;
+        return false;
+    }
 
     // A replay whose file is still being written (sauer_resim -L). extend copies in what is
     // known now; until the file is complete every attempt's length is unbounded. appendonly

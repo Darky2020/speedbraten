@@ -673,18 +673,28 @@ namespace game
     ICOMMANDS("m_dmsp", "i", (int *mode), { int gamemode = *mode; intret(m_dmsp); });
     ICOMMANDS("m_classicsp", "i", (int *mode), { int gamemode = *mode; intret(m_classicsp); });
 
+    // a map of the player's own while parked on a race server: back on the server first, which
+    // also gives back the server's mode
+    static void parkedmapchange(const char *name)
+    {
+        if(lifeparked && !inputreplaymap(name)) onlinelifeunpark();
+    }
+
     void changemap(const char *name, int mode) // request map change, server may ignore
     {
+        parkedmapchange(name);
         if(!remote && !lifesession)
         {
             if(hubfetchmap(name, mode)) return;
             server::forcemap(name, mode);
-            if(!isconnected()) localconnect();
+            // parked, the server's open connection counts as connected: the local game starts as offline
+            if(!isconnected() || (lifeparked && !connected)) localconnect();
         }
         else if(player1->state!=CS_SPECTATOR || player1->privilege) addmsg(N_MAPVOTE, "rsi", name, mode);
     }
     void changemap(const char *name)
     {
+        parkedmapchange(name);
         changemap(name, m_valid(nextmode) ? nextmode : (remote ? 0 : 1));
     }
     ICOMMAND(map, "s", (char *name), changemap(name));
@@ -991,6 +1001,7 @@ namespace game
 
     void gamedisconnect(bool cleanup)
     {
+        onlinelifeparkend();
         lifeend("disconnected");
         lifedropsent();
         if(!remote) inputdisconnect();
@@ -1186,7 +1197,7 @@ namespace game
         sendpositions();
         sendmessages();
         static int lastother = -1000;
-        if(lifelocal && totalmillis - lastother >= 33)
+        if(lifelocal && !lifeparked && totalmillis - lastother >= 33)
         {
             lastother = totalmillis;
             lifeleave();
@@ -1456,9 +1467,12 @@ namespace game
             }
 
             case N_SOUND:
+            {
                 if(!d) return;
-                playsound(getint(p), &d->o);
+                int snd = getint(p);
+                if(!parkedbeside()) playsound(snd, &d->o);
                 break;
+            }
 
             case N_TEXT:
             {
@@ -1620,8 +1634,9 @@ namespace game
                     static fpsent spawned;
                     parsestate(&spawned, p);
                     player1->lifesequence = spawned.lifesequence;
+                    if(parkedbeside()) { onlinelifeparkedspawn(spawned.lifesequence, spawned.gunselect); break; }
                     addmsg(N_SPAWN, "rcii", player1, player1->lifesequence, spawned.gunselect);
-                    if(!lifesession) onlinelifestart(getclientmap(), gamemode);
+                    if(!lifesession && !parkedbeside()) onlinelifestart(getclientmap(), gamemode);
                     break;
                 }
                 if(s->state==CS_DEAD && s->lastpain) saveragdoll(s);
@@ -1803,7 +1818,7 @@ namespace game
                 int cn = getint(p), unpacklen = getint(p), packlen = getint(p);
                 fpsent *d = getclient(cn);
                 ucharbuf q = p.subbuf(max(packlen, 0));
-                if(d) unpackeditinfo(d->edit, q.buf, q.maxlen, unpacklen);
+                if(d && !parkedbeside()) unpackeditinfo(d->edit, q.buf, q.maxlen, unpacklen);
                 break;
             }
             case N_UNDO:
@@ -1812,7 +1827,7 @@ namespace game
                 int cn = getint(p), unpacklen = getint(p), packlen = getint(p);
                 fpsent *d = getclient(cn);
                 ucharbuf q = p.subbuf(max(packlen, 0));
-                if(d) unpackundo(q.buf, q.maxlen, unpacklen);
+                if(d && !parkedbeside()) unpackundo(q.buf, q.maxlen, unpacklen);
                 break;
             }
 
@@ -1834,9 +1849,11 @@ namespace game
                 sel.grid = getint(p); sel.orient = getint(p);
                 sel.cx = getint(p); sel.cxs = getint(p); sel.cy = getint(p), sel.cys = getint(p);
                 sel.corner = getint(p);
+                // parked on a race server: the loaded map is a replay's, not the one being edited
+                bool valid = !parkedbeside() && sel.validate();
                 switch(type)
                 {
-                    case N_EDITF: { int dir = getint(p), mode = getint(p); if(sel.validate()) mpeditface(dir, mode, sel, false); break; }
+                    case N_EDITF: { int dir = getint(p), mode = getint(p); if(valid) mpeditface(dir, mode, sel, false); break; }
                     case N_EDITT:
                     {
                         int tex = getint(p),
@@ -1845,14 +1862,14 @@ namespace game
                         int extra = lilswap(*(const ushort *)p.pad(2));
                         if(p.remaining() < extra) return;
                         ucharbuf ebuf = p.subbuf(extra);
-                        if(sel.validate()) mpedittex(tex, allfaces, sel, ebuf);
+                        if(valid) mpedittex(tex, allfaces, sel, ebuf);
                         break;
                     }
-                    case N_EDITM: { int mat = getint(p), filter = getint(p); if(sel.validate()) mpeditmat(mat, filter, sel, false); break; }
-                    case N_FLIP: if(sel.validate()) mpflip(sel, false); break;
-                    case N_COPY: if(d && sel.validate()) mpcopy(d->edit, sel, false); break;
-                    case N_PASTE: if(d && sel.validate()) mppaste(d->edit, sel, false); break;
-                    case N_ROTATE: { int dir = getint(p); if(sel.validate()) mprotate(dir, sel, false); break; }
+                    case N_EDITM: { int mat = getint(p), filter = getint(p); if(valid) mpeditmat(mat, filter, sel, false); break; }
+                    case N_FLIP: if(valid) mpflip(sel, false); break;
+                    case N_COPY: if(d && valid) mpcopy(d->edit, sel, false); break;
+                    case N_PASTE: if(d && valid) mppaste(d->edit, sel, false); break;
+                    case N_ROTATE: { int dir = getint(p); if(valid) mprotate(dir, sel, false); break; }
                     case N_REPLACE:
                     {
                         int oldtex = getint(p),
@@ -1862,10 +1879,10 @@ namespace game
                         int extra = lilswap(*(const ushort *)p.pad(2));
                         if(p.remaining() < extra) return;
                         ucharbuf ebuf = p.subbuf(extra);
-                        if(sel.validate()) mpreplacetex(oldtex, newtex, insel>0, sel, ebuf);
+                        if(valid) mpreplacetex(oldtex, newtex, insel>0, sel, ebuf);
                         break;
                     }
-                    case N_DELCUBE: if(sel.validate()) mpdelcube(sel, false); break;
+                    case N_DELCUBE: if(valid) mpdelcube(sel, false); break;
                     case N_EDITVSLOT:
                     {
                         int delta = getint(p),
@@ -1874,7 +1891,7 @@ namespace game
                         int extra = lilswap(*(const ushort *)p.pad(2));
                         if(p.remaining() < extra) return;
                         ucharbuf ebuf = p.subbuf(extra);
-                        if(sel.validate()) mpeditvslot(delta, allfaces, sel, ebuf);
+                        if(valid) mpeditvslot(delta, allfaces, sel, ebuf);
                         break;
                     }
                 }
@@ -1884,7 +1901,7 @@ namespace game
             {
                 if(!d) return;
                 conoutf("%s remipped", colorname(d));
-                mpremip(false);
+                if(!parkedbeside()) mpremip(false);
                 break;
             }
             case N_EDITENT:            // coop edit of ent
@@ -1895,7 +1912,7 @@ namespace game
                 int type = getint(p);
                 int attr1 = getint(p), attr2 = getint(p), attr3 = getint(p), attr4 = getint(p), attr5 = getint(p);
 
-                mpeditent(i, vec(x, y, z), type, attr1, attr2, attr3, attr4, attr5, false);
+                if(!parkedbeside()) mpeditent(i, vec(x, y, z), type, attr1, attr2, attr3, attr4, attr5, false);
                 break;
             }
             case N_EDITVAR:
@@ -1905,7 +1922,7 @@ namespace game
                 getstring(text, p);
                 string name;
                 filtertext(name, text, false);
-                ident *id = getident(name);
+                ident *id = parkedbeside() ? NULL : getident(name);
                 switch(type)
                 {
                     case ID_VAR:
@@ -1946,7 +1963,7 @@ namespace game
             {
                 int secs = getint(p);
                 if(secs <= 0 && remote) lifeend("intermission");
-                timeupdate(secs);
+                if(!parkedbeside()) timeupdate(secs);
                 break;
             }
 
@@ -2033,6 +2050,7 @@ namespace game
                 }
                 else s = newclient(sn);
                 if(!s) return;
+                if(s==player1 && parkedbeside()) { onlinelifeparkedspectator(val != 0); break; }
                 if(val)
                 {
                     if(s==player1)
@@ -2082,6 +2100,7 @@ namespace game
             case N_ANNOUNCE:
             {
                 int t = getint(p);
+                if(parkedbeside()) break;
                 if     (t==I_QUAD)  { playsound(S_V_QUAD10, NULL, NULL, 0, 0, 0, -1, 0, 3000);  conoutf(CON_GAMEINFO, "\f2quad damage will spawn in 10 seconds!"); }
                 else if(t==I_BOOST) { playsound(S_V_BOOST10, NULL, NULL, 0, 0, 0, -1, 0, 3000); conoutf(CON_GAMEINFO, "\f2health boost will spawn in 10 seconds!"); }
                 break;
@@ -2090,6 +2109,7 @@ namespace game
             case N_NEWMAP:
             {
                 int size = getint(p);
+                if(parkedbeside()) break;
                 if(size>=0) emptymap(size, true, NULL);
                 else enlargemap(true);
                 if(d && d!=player1)
@@ -2234,7 +2254,7 @@ namespace game
 
             case N_SENDMAP:
             {
-                if(!m_edit) return;
+                if(!m_edit || parkedbeside()) return;
                 if(remote) { lifeend("the server sent its map"); lifedropsent(); }
                 string oldname;
                 copystring(oldname, getclientmap());

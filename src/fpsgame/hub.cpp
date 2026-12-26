@@ -192,13 +192,17 @@ namespace game
     // Watching needs the local game. On a game server, leaveservertowatch disconnects and runs the
     // watch command once the disconnect is through; the replay or demo that command starts takes
     // the server's address (watchleftserver) and connects back to it when it is left.
-    static string watchafterleave = "", watchleaving = "", watchleft = "";
+    static string watchafterleave = "", watchleaving = "", watchleft = "", watchdeferred = "";
     static int watchleaveat = 0;
     enum { WATCHLEAVEWAIT = 10000 };
 
-    bool leaveservertowatch(const char *cmd)
+    bool leaveservertowatch(const char *cmd, bool park)
     {
+        // inside an online life's sim tick (a sleep, a bound key) the life's world is active and the
+        // server's connection out of sight: the command runs again outside the tick
+        if(lifelocal && !lifeparked) { copystring(watchdeferred, cmd); return true; }
         if(!remote) return false;
+        if(park && onlinelifepark()) return false;
         const ENetAddress *a = connectedpeer();
         char ip[64];
         if(!a || enet_address_get_host_ip(a, ip, sizeof(ip)) < 0) return false;
@@ -212,6 +216,13 @@ namespace game
 
     static void watchleaveupdate()
     {
+        if(watchdeferred[0] && !lifelocal)
+        {
+            string cmd;
+            copystring(cmd, watchdeferred);
+            watchdeferred[0] = '\0';
+            execute(cmd);
+        }
         if(!watchafterleave[0]) return;
         if(remote) { if(totalmillis - watchleaveat > WATCHLEAVEWAIT) watchafterleave[0] = '\0'; return; }
         string cmd;
@@ -350,7 +361,7 @@ namespace game
     {
         if(what == LEGACY_GHOST) { useboardreplay(file, false, label); return; }
         defformatstring(cmd, "hublegacydemowatch %s", escapestring(file));
-        if(leaveservertowatch(cmd)) return;
+        if(leaveservertowatch(cmd, false)) return;
         if(!legacydemoactive())
         {
             spectatepause();
