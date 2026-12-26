@@ -10,19 +10,17 @@ import (
 )
 
 type fakeFeed struct {
-	mu     sync.Mutex
-	posts  []string
-	status []string
+	mu    sync.Mutex
+	posts []string
 }
 
-func (f *fakeFeed) Post(text string)   { f.mu.Lock(); f.posts = append(f.posts, text); f.mu.Unlock() }
-func (f *fakeFeed) Status(text string) { f.mu.Lock(); f.status = append(f.status, text); f.mu.Unlock() }
-func (f *fakeFeed) take() ([]string, []string) {
+func (f *fakeFeed) Post(text string) { f.mu.Lock(); f.posts = append(f.posts, text); f.mu.Unlock() }
+func (f *fakeFeed) take() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	p, s := f.posts, f.status
-	f.posts, f.status = nil, nil
-	return p, s
+	p := f.posts
+	f.posts = nil
+	return p
 }
 
 func newFeedFixture(t *testing.T) (*fixture, *fakeFeed) {
@@ -56,7 +54,7 @@ func TestFeedJoinLeave(t *testing.T) {
 	f, feed := newFeedFixture(t)
 	alice := newKey()
 	a := f.connect(alice, "1.1.1.1", "alice")
-	if posts, _ := feed.take(); len(posts) != 1 || posts[0] != "👋 alice joined the hub" {
+	if posts := feed.take(); len(posts) != 1 || posts[0] != "👋 alice joined the hub" {
 		t.Fatalf("join: %q", posts)
 	}
 
@@ -68,7 +66,7 @@ func TestFeedJoinLeave(t *testing.T) {
 	a = f.connect(alice, "1.1.1.1", "alice")
 	f.clock.add(2 * time.Minute)
 	f.h.FeedTick()
-	if posts, _ := feed.take(); len(posts) != 0 {
+	if posts := feed.take(); len(posts) != 0 {
 		t.Fatalf("reconnect posted %q", posts)
 	}
 
@@ -77,74 +75,120 @@ func TestFeedJoinLeave(t *testing.T) {
 	f.waitGone("alice")
 	f.clock.add(30 * time.Second)
 	f.h.FeedTick()
-	if posts, _ := feed.take(); len(posts) != 0 {
+	if posts := feed.take(); len(posts) != 0 {
 		t.Fatalf("leave posted before FeedRejoin: %q", posts)
 	}
 	f.clock.add(31 * time.Second)
 	f.h.FeedTick()
 	f.h.FeedTick()
-	if posts, _ := feed.take(); len(posts) != 1 || posts[0] != "🚪 alice left the hub" {
+	if posts := feed.take(); len(posts) != 1 || posts[0] != "🚪 alice left the hub" {
 		t.Fatalf("leave: %q", posts)
 	}
 
 	// a player who never got a name is never announced
 	f.connect(newKey(), "2.2.2.2", "")
-	if posts, _ := feed.take(); len(posts) != 0 {
+	if posts := feed.take(); len(posts) != 0 {
 		t.Fatalf("nameless player posted %q", posts)
 	}
 }
 
-func TestFeedStatus(t *testing.T) {
+// waitMap waits until the hub has the named player on that map
+func (f *fixture) waitMap(name, mapname string) {
+	f.t.Helper()
+	for i := 0; i < 200; i++ {
+		f.h.mu.Lock()
+		on := false
+		for _, p := range f.h.players {
+			if p.name == name && p.mapname == mapname {
+				on = true
+			}
+		}
+		f.h.mu.Unlock()
+		if on {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.t.Fatalf("%s is not on %s", name, mapname)
+}
+
+func TestFeedPlaying(t *testing.T) {
 	f, feed := newFeedFixture(t)
 	a := f.connect(newKey(), "1.1.1.1", "alice")
 	b := f.connect(newKey(), "2.2.2.2", "bob")
-	feed.take()
+	c := f.connect(newKey(), "3.3.3.3", "carol")
 	f.h.FeedTick()
-	if _, status := feed.take(); len(status) != 0 {
-		t.Fatalf("status without a lobby: %q", status)
+	feed.take()
+
+	// a map is posted once its player has stayed on it FeedPlayAfter; a quick skip never is
+	c.status("akroseum", 17)
+	f.waitMap("carol", "akroseum")
+	f.clock.add(FeedPlayAfter / 2)
+	c.status("dust2", 17)
+	f.waitMap("carol", "dust2")
+	f.clock.add(FeedPlayAfter / 2)
+	f.h.FeedTick()
+	if posts := feed.take(); len(posts) != 0 {
+		t.Fatalf("posted before FeedPlayAfter: %q", posts)
+	}
+	f.clock.add(FeedPlayAfter / 2)
+	f.h.FeedTick()
+	if posts := feed.take(); len(posts) != 1 || posts[0] != "🚩 carol is playing dust2 (flagrun, effic ctf)" {
+		t.Fatalf("solo: %q", posts)
+	}
+	f.h.FeedTick()
+	if posts := feed.take(); len(posts) != 0 {
+		t.Fatalf("posted twice: %q", posts)
 	}
 
-	a.mapmsg(MsgLobbyCreate, "forge", 11)
+	// lobby members on the same map share one line
+	a.mapmsg(MsgLobbyCreate, "forge", 17)
 	l := b.expectLobby()
 	var w writer
 	w.u(l.id)
 	b.send(MsgLobbyJoin, w.b)
 	b.waitLobby(func(l lobbyinfo) bool { return len(l.members) == 2 })
+	a.status("forge", 17)
+	b.status("forge", 17)
+	f.waitMap("alice", "forge")
+	f.waitMap("bob", "forge")
+	f.clock.add(FeedPlayAfter)
 	f.h.FeedTick()
-	_, status := feed.take()
-	if len(status) != 1 || !strings.HasPrefix(status[0], "🎮 **2 players in 1 lobby**") ||
-		!strings.Contains(status[0], "\n🚩 forge (flagrun, ctf): 👑 alice, bob") {
-		t.Fatalf("status: %q", status)
+	if posts := feed.take(); len(posts) != 1 || posts[0] != "🚩 alice and bob are playing forge (flagrun, effic ctf)" {
+		t.Fatalf("lobby: %q", posts)
 	}
 
-	// kept up to date every FeedStatusEvery, not more often
-	f.clock.add(time.Minute)
+	// a member who arrives later is posted with the others
+	l = c.expectLobby()
+	w = writer{}
+	w.u(l.id)
+	c.send(MsgLobbyJoin, w.b)
+	c.waitLobby(func(l lobbyinfo) bool { return len(l.members) == 3 })
+	c.status("forge", 17)
+	f.waitMap("carol", "forge")
+	f.clock.add(FeedPlayAfter)
 	f.h.FeedTick()
-	if _, status := feed.take(); len(status) != 0 {
-		t.Fatalf("status again after a minute: %q", status)
-	}
-	f.clock.add(FeedStatusEvery)
-	f.h.FeedTick()
-	if _, status := feed.take(); len(status) != 1 {
-		t.Fatalf("status after FeedStatusEvery: %q", status)
+	if posts := feed.take(); len(posts) != 1 || posts[0] != "🚩 carol is playing forge (flagrun, effic ctf) with alice and bob" {
+		t.Fatalf("late member: %q", posts)
 	}
 
-	// once the last lobby is gone the status ends, once
-	a.send(MsgLobbyLeave, nil)
-	b.send(MsgLobbyLeave, nil)
-	for i := 0; i < 200; i++ {
-		f.h.mu.Lock()
-		n := len(f.h.lobbies)
-		f.h.mu.Unlock()
-		if n == 0 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
+	// back on a map within FeedReplay: not posted again; after it: posted
+	c.status("dust2", 17)
+	f.waitMap("carol", "dust2")
+	f.clock.add(FeedPlayAfter)
+	f.h.FeedTick()
+	if posts := feed.take(); len(posts) != 0 {
+		t.Fatalf("posted again within FeedReplay: %q", posts)
 	}
+	c.status("forge", 17)
+	f.waitMap("carol", "forge")
+	f.clock.add(FeedReplay)
+	c.status("dust2", 17)
+	f.waitMap("carol", "dust2")
+	f.clock.add(FeedPlayAfter)
 	f.h.FeedTick()
-	f.h.FeedTick()
-	if _, status := feed.take(); len(status) != 1 || status[0] != "" {
-		t.Fatalf("status after the lobbies: %q", status)
+	if posts := feed.take(); len(posts) != 1 || posts[0] != "🚩 carol is playing dust2 (flagrun, effic ctf)" {
+		t.Fatalf("after FeedReplay: %q", posts)
 	}
 }
 
@@ -156,7 +200,7 @@ func TestFeedRecords(t *testing.T) {
 	f.h.feedRecord("bob", k, 6050, "bob", 6100, &board.Legacy{Player: "Buck", MS: 6070})
 	f.h.feedRecord("bob", k, 6000, "bob", 6050, &board.Legacy{Player: "Laggy", MS: 6010, Lagrun: true})
 	f.h.feedRecord("m_r*x", board.Key{Map: "mpsp6a", Kind: "campaign", Mode: -3}, 133090, "", -1, nil)
-	posts, _ := feed.take()
+	posts := feed.take()
 	want := []string{
 		"🏆 alice set a new record on dust2 (flagrun, ctf): **0:06.130**",
 		"🏆 bob set a new record on dust2 (flagrun, ctf): **0:06.100**, beating alice's 0:06.130",
@@ -175,11 +219,11 @@ func TestFeedRecords(t *testing.T) {
 
 	// a PB that isn't a record isn't posted
 	f.h.announce("", "carol", "dust2", "flagrun", 11, 7000, false, -1)
-	if posts, _ := feed.take(); len(posts) != 0 {
+	if posts := feed.take(); len(posts) != 0 {
 		t.Fatalf("a PB was posted: %q", posts)
 	}
 	f.h.announce("", "carol", "dust2", "flagrun", 11, 6000, true, 6050)
-	if posts, _ := feed.take(); len(posts) != 1 || !strings.HasPrefix(posts[0], "🏆 carol set a new record on dust2") {
+	if posts := feed.take(); len(posts) != 1 || !strings.HasPrefix(posts[0], "🏆 carol set a new record on dust2") {
 		t.Fatalf("record from the witness: %q", posts)
 	}
 }
@@ -196,7 +240,7 @@ func TestFeedChat(t *testing.T) {
 	a.expectLobby()
 	a.chat(ChatLobby, "gl")
 	a.expectChat()
-	posts, _ := feed.take()
+	posts := feed.take()
 	want := []string{`💬 **alice**: hi \*all\* \@everyone`, `💬 [lobby 🚩 forge] **alice**: gl`}
 	if len(posts) != len(want) || posts[0] != want[0] || posts[1] != want[1] {
 		t.Fatalf("posts %q, want %q", posts, want)
@@ -248,7 +292,7 @@ func TestDiscordWho(t *testing.T) {
 	b := f.connect(newKey(), "2.2.2.2", "bob")
 	c := f.connect(newKey(), "3.3.3.3", "carol")
 	f.h.DiscordSay("42", "meep", "!who")
-	if posts, _ := feed.take(); len(posts) == 0 || !strings.Contains(posts[len(posts)-1], "💤 not in a lobby: alice, bob, carol") {
+	if posts := feed.take(); len(posts) == 0 || !strings.Contains(posts[len(posts)-1], "💤 not in a lobby: alice, bob, carol") {
 		t.Fatalf("who with no lobby: %q", posts)
 	}
 
@@ -279,7 +323,7 @@ func TestDiscordWho(t *testing.T) {
 	}
 	feed.take()
 	f.h.DiscordSay("42", "meep", " !WHO ")
-	posts, _ := feed.take()
+	posts := feed.take()
 	if len(posts) != 1 || !strings.Contains(posts[0], "\n🚩 forge (flagrun, ctf): 👑 alice, bob (dnd)") || !strings.Contains(posts[0], "\n💤 not in a lobby: carol (afk)") {
 		t.Fatalf("who: %q", posts)
 	}

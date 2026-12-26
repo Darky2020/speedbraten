@@ -1,5 +1,5 @@
-// Package discord talks to Discord channels as a bot: it posts plain messages and one status
-// message that is edited in place, and (reader.go) reads what people post. Sends are queued and
+// Package discord talks to Discord channels as a bot: it posts messages and (reader.go) reads
+// what people post. Sends are queued and
 // made in order by one goroutine, waiting out Discord's rate limits; mentions in the text never
 // ping anyone.
 package discord
@@ -22,29 +22,23 @@ const (
 	tries    = 5
 )
 
-type job struct {
-	status bool
-	text   string
-}
-
 type Channel struct {
 	url    string // the channel's messages
 	token  string
 	client *http.Client
 	logf   func(string, ...any)
-	q      chan job
-	status string // id of the status message being kept up to date, "" when there is none
+	q      chan string
 	done   chan struct{}
 }
 
 // New starts posting to a channel, by its id, as the bot whose token it is.
 func New(token, channel string, logf func(string, ...any)) *Channel {
-	w := &Channel{url: API + "/channels/" + channel + "/messages", token: token, client: &http.Client{Timeout: 15 * time.Second}, logf: logf, q: make(chan job, queueLen), done: make(chan struct{})}
+	w := &Channel{url: API + "/channels/" + channel + "/messages", token: token, client: &http.Client{Timeout: 15 * time.Second}, logf: logf, q: make(chan string, queueLen), done: make(chan struct{})}
 	go w.run()
 	return w
 }
 
-// All sends the same feed to several channels, each with its own status message.
+// All sends the same feed to several channels.
 type All []*Channel
 
 func (a All) Post(text string) {
@@ -53,18 +47,14 @@ func (a All) Post(text string) {
 	}
 }
 
-func (a All) Status(text string) {
-	for _, w := range a {
-		w.Status(text)
+// Post queues a message.
+func (w *Channel) Post(text string) {
+	select {
+	case w.q <- text:
+	default:
+		w.logf("discord: queue full, dropped a message")
 	}
 }
-
-// Post queues a message.
-func (w *Channel) Post(text string) { w.enqueue(job{text: text}) }
-
-// Status sets the status message: the first one after an empty status is a new message, later
-// ones edit it. "" ends it, so the next status starts a new message.
-func (w *Channel) Status(text string) { w.enqueue(job{status: true, text: text}) }
 
 // Close sends what is queued and stops.
 func (w *Channel) Close() {
@@ -72,29 +62,10 @@ func (w *Channel) Close() {
 	<-w.done
 }
 
-func (w *Channel) enqueue(j job) {
-	select {
-	case w.q <- j:
-	default:
-		w.logf("discord: queue full, dropped a message")
-	}
-}
-
 func (w *Channel) run() {
 	defer close(w.done)
-	for j := range w.q {
-		switch {
-		case !j.status:
-			w.send("POST", w.url, j.text)
-		case j.text == "":
-			w.status = ""
-		case w.status == "":
-			w.status = w.send("POST", w.url, j.text)
-		default:
-			if w.send("PATCH", w.url+"/"+w.status, j.text) == "" {
-				w.status = w.send("POST", w.url, j.text)
-			}
-		}
+	for text := range w.q {
+		w.send("POST", w.url, text)
 	}
 }
 

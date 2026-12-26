@@ -53,18 +53,15 @@ func channel(t *testing.T, srv *httptest.Server) *Channel {
 	return New("tok", "77", t.Logf)
 }
 
-func TestPostsAndStatus(t *testing.T) {
+func TestPosts(t *testing.T) {
 	srv, calls := fakeDiscord(t, 0)
 	w := channel(t, srv)
 	w.Post("alice joined the hub")
-	w.Status("1 player in 1 lobby")
-	w.Status("2 players in 1 lobby")
-	w.Status("")
-	w.Status("1 player in 1 lobby")
+	w.Post("alice left the hub")
 	w.Close()
 	got := calls()
 	m := "/channels/77/messages"
-	want := []string{"POST " + m + " alice joined the hub", "POST " + m + " 1 player in 1 lobby", "PATCH " + m + "/102 2 players in 1 lobby", "POST " + m + " 1 player in 1 lobby"}
+	want := []string{"POST " + m + " alice joined the hub", "POST " + m + " alice left the hub"}
 	if len(got) != len(want) {
 		t.Fatalf("calls %+v", got)
 	}
@@ -87,12 +84,11 @@ func TestAllChannels(t *testing.T) {
 	w1, w2 := channel(t, srv1), channel(t, srv2)
 	all := All{w1, w2}
 	all.Post("alice joined the hub")
-	all.Status("1 player in 1 lobby")
-	all.Status("2 players in 1 lobby")
+	all.Post("alice left the hub")
 	w1.Close()
 	w2.Close()
 	for i, calls := range [][]call{calls1(), calls2()} {
-		if len(calls) != 3 || calls[0].content != "alice joined the hub" || calls[2].method != "PATCH" {
+		if len(calls) != 2 || calls[0].content != "alice joined the hub" || calls[1].content != "alice left the hub" {
 			t.Errorf("channel %d: %+v", i+1, calls)
 		}
 	}

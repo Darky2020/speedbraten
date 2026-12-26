@@ -10,25 +10,24 @@ import (
 )
 
 // Feed takes what the hub tells the outside world, such as a Discord channel: lines about players,
-// their chat and records, and a status of the lobbies that is kept up to date. Its methods are called in order,
-// sometimes with the hub's lock held, so they must not block.
+// the maps they play, their chat and records. Post is called in order, sometimes with the hub's lock
+// held, so it must not block.
 type Feed interface {
 	Post(text string)
-	// Status is the lobbies now, "" when there is no lobby
-	Status(text string)
 }
 
 var (
 	// a player who comes back within FeedRejoin of leaving was never gone, as far as the feed says
 	FeedRejoin = time.Minute
-	// how often the lobby status is sent while there is a lobby
-	FeedStatusEvery = 5 * time.Minute
+	// a player's map is posted once they have stayed on it this long
+	FeedPlayAfter = 30 * time.Second
+	// a player back on a map they were posted playing within this long isn't posted again
+	FeedReplay = 10 * time.Minute
 )
 
 type feedState struct {
-	gone       map[string]feedGone // install key -> a named player who left and may be back soon
-	nextStatus time.Time
-	statusOn   bool
+	gone   map[string]feedGone  // install key -> a named player who left and may be back soon
+	played map[string]time.Time // feedPlayKey -> when it was posted
 }
 
 type feedGone struct {
@@ -60,8 +59,88 @@ func (h *Hub) feedLeft(p *player) {
 	h.feed.gone[p.key] = feedGone{p.name, h.cfg.Now()}
 }
 
-// FeedTick posts the leaves that weren't followed by a return and, every FeedStatusEvery while there
-// is a lobby, the lobby status. Called every few seconds.
+// feedMap: p's map, mode or category changed. Runs with h.mu held.
+func (h *Hub) feedMap(p *player) {
+	p.playSince = h.cfg.Now()
+	p.playPosted = p.state == StateMenu || p.mapname == ""
+}
+
+func feedPlayKey(p *player) string {
+	return fmt.Sprintf("%s\x00%s\x00%d\x00%s", p.key, p.mapname, p.mode, p.kind)
+}
+
+func samePlay(a, b *player) bool {
+	return a.mapname == b.mapname && a.mode == b.mode && a.kind == b.kind
+}
+
+// feedPlaying posts who has stayed on a map for FeedPlayAfter, one line for lobby members on the
+// same map. Runs with h.mu held.
+func (h *Hub) feedPlaying(now time.Time) {
+	if h.feed.played == nil {
+		h.feed.played = map[string]time.Time{}
+	}
+	for k, at := range h.feed.played {
+		if now.Sub(at) >= FeedReplay {
+			delete(h.feed.played, k)
+		}
+	}
+	var due []*player
+	for _, p := range h.players {
+		if p.name != "" && !p.playPosted && p.state != StateMenu && p.mapname != "" && now.Sub(p.playSince) >= FeedPlayAfter {
+			due = append(due, p)
+		}
+	}
+	sort.Slice(due, func(i, j int) bool { return due[i].id < due[j].id })
+	for _, p := range due {
+		if p.playPosted {
+			continue
+		}
+		group, with := []*player{p}, []*player{}
+		if l := p.lobby; l != nil && !p.watching {
+			for _, m := range l.members {
+				switch {
+				case m == p || m.name == "" || m.state == StateMenu || !samePlay(m, p):
+				case m.playPosted:
+					with = append(with, m)
+				default:
+					group = append(group, m)
+				}
+			}
+		}
+		var names []string
+		for _, m := range group {
+			m.playPosted = true
+			if _, recent := h.feed.played[feedPlayKey(m)]; !recent {
+				names = append(names, feedName(m.name))
+			}
+			h.feed.played[feedPlayKey(m)] = now
+		}
+		if len(names) == 0 {
+			continue
+		}
+		k := board.Key{Map: p.mapname, Kind: p.kind, Mode: int(p.mode)}
+		text := fmt.Sprintf("%s %s %s playing %s (%s)", kindEmoji(p.kind), andList(names), plural(len(names), "is", "are"), feedName(k.MapLabel()), k.KindLabel())
+		if len(with) > 0 {
+			var others []string
+			for _, m := range with {
+				others = append(others, feedName(m.name))
+			}
+			text += " with " + andList(others)
+		}
+		h.feedPost(text)
+	}
+}
+
+// andList is "a", "a and b", "a, b and c"
+func andList(s []string) string {
+	if len(s) < 2 {
+		return strings.Join(s, "")
+	}
+	return strings.Join(s[:len(s)-1], ", ") + " and " + s[len(s)-1]
+}
+
+// FeedTick posts the leaves that weren't followed by a return and who is playing which map.
+// Called every few seconds.
 func (h *Hub) FeedTick() {
 	if h.cfg.Feed == nil {
 		return
@@ -75,24 +154,11 @@ func (h *Hub) FeedTick() {
 			delete(h.feed.gone, key)
 		}
 	}
-	status, send := "", false
-	if len(h.lobbies) > 0 {
-		if !h.feed.statusOn || !now.Before(h.feed.nextStatus) {
-			status, send = h.lobbyStatus(), true
-			h.feed.statusOn = true
-			h.feed.nextStatus = now.Add(FeedStatusEvery)
-		}
-	} else if h.feed.statusOn {
-		send = true
-		h.feed.statusOn = false
-	}
 	sort.Strings(left)
 	for _, name := range left {
 		h.cfg.Feed.Post("🚪 " + feedName(name) + " left the hub")
 	}
-	if send {
-		h.cfg.Feed.Status(status)
-	}
+	h.feedPlaying(now)
 	h.mu.Unlock()
 }
 

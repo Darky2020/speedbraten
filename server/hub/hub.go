@@ -120,6 +120,8 @@ type player struct {
 	out        chan []byte
 	closed     bool
 	fed        bool // the feed was told this connection's player joined
+	playSince  time.Time
+	playPosted bool // the feed has posted, or won't post, the map it is on since playSince
 
 	// asked while boardBusy, answered next: the newest BOARD request, and whether a BOARDSUMMARY one
 	boardNext   *board.Key
@@ -512,7 +514,11 @@ func (h *Hub) handle(p *player, typ byte, msg []byte) error {
 		if int(state) == p.state && mapname == p.mapname && mode == p.mode && kind == p.kind {
 			return nil
 		}
+		moved := mapname != p.mapname || mode != p.mode || kind != p.kind || (int(state) == StateMenu) != (p.state == StateMenu)
 		p.state, p.mapname, p.mode, p.kind = int(state), mapname, mode, kind
+		if moved {
+			h.feedMap(p)
+		}
 		if p.name != "" {
 			h.broadcast(MsgPlayer, h.playerMsg(p))
 		}
