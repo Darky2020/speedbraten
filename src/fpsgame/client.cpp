@@ -288,6 +288,8 @@ namespace game
     {
         runtimeredittoggled(on);
         addmsg(N_EDITMODE, "ri", on ? 1 : 0);
+        // race servers stop counting a player's runs after edit mode until they take the server's map again
+        if(!on && onraceserver()) { conoutf("getting map..."); addmsg(N_GETMAP, "r"); }
         if(player1->state==CS_DEAD) deathstate(player1, true);
         else if(player1->state==CS_EDITING && player1->editstate==CS_DEAD) showscores(false);
         disablezoom();
