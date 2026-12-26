@@ -6,6 +6,8 @@
 #include "inputs.h"
 #include "replayio.h"
 
+extern int filltjoints;
+
 namespace game
 {
     static string resimfile = "";
@@ -131,6 +133,8 @@ namespace game
 
     bool resimstart(const char *file)
     {
+        // t-joints only shape rendered vertices, and finding them dominates loading big maps
+        filltjoints = 0;
         replayfetchesversions = false;
         inputrun run;
         if(!file || !file[0]) { fprintf(stderr, "usage: sauer_resim [-q<home>] [-x<script>] [-L] <replay.sbr>\n"); return false; }
