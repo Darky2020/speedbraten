@@ -2248,7 +2248,7 @@ void gl_drawhud()
         glDepthMask(GL_TRUE);
         glDisable(GL_DEPTH_TEST);
     }
-    else if(practicevisualizers && !hudhidden && !mainmenu)
+    else if((practicevisualizers || game::racestartpicking()) && !hudhidden && !mainmenu)
     {
         glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_FALSE);

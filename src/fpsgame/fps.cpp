@@ -468,6 +468,8 @@ namespace game
 
     void doattack(bool on)
     {
+        // the player's own key, not a recorded event being played
+        if(!insimtick && racestartpickattack(on)) return;
         if(deferinput(INPUT_ATTACK, on ? 1 : 0)) return;
         if(!connected || intermission) return;
         if((player1->attacking = on) && attackspawn) respawn();

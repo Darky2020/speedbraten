@@ -251,7 +251,183 @@ namespace game
         return custom || race;
     }
     ICOMMAND(racestartcount, "", (), intret(countplayerstarts()));
-    ICOMMAND(inrace, "", (), intret((!multiplayer(false) || lifesession) && server::racerulesactive() ? 1 : 0));
+    static bool inracenow() { return (!multiplayer(false) || lifesession) && server::racerulesactive(); }
+    ICOMMAND(inrace, "", (), intret(inracenow() ? 1 : 0));
+
+    int racestartchosen() { return racestart; }
+
+    // where a start stands: the floor below it, at most a player height down
+    vec racestartfloor(const vec &o)
+    {
+        float d = raycube(o, vec(0, 0, -1), player1->eyeheight + player1->aboveeye, RAY_CLIPMAT);
+        return vec(o).sub(vec(0, 0, d));
+    }
+
+    // the race starts' markers, in racestart order: the floor point below each and its ring's radius,
+    // RACESTARTRING at most and small enough that neighbouring rings never overlap
+    void racestartmarkers(vector<vec> &floors, vector<float> &radii)
+    {
+        floors.setsize(0);
+        radii.setsize(0);
+        const vector<extentity *> &ents = entities::getents();
+        loopv(ents) if(ents[i]->type == PLAYERSTART && !ents[i]->attr2) floors.add(racestartfloor(ents[i]->o));
+        loopv(floors)
+        {
+            float r = RACESTARTRING;
+            loopvj(floors) if(j != i) r = min(r, floors[i].dist(floors[j])/2 - 0.5f);
+            radii.add(max(r, 1.0f));
+        }
+    }
+
+    // the start under the crosshair, its racestart number, -1 none: a ring the camera's ray meets the
+    // floor in, else the nearest post (from the ring up to head height) the ray passes. The start the
+    // camera stands in is left out.
+    int racestartaimed()
+    {
+        vec dir;
+        vecfromyawpitch(camera1->yaw, camera1->pitch, 1, 0, dir);
+        const vec &c = camera1->o;
+        const float tall = player1->eyeheight + player1->aboveeye, post = 1.5f;
+        static vector<vec> floors;
+        static vector<float> radii;
+        racestartmarkers(floors, radii);
+        int ring = -1, nearpost = -1;
+        float ringt = 1e16f, postt = 1e16f;
+        loopv(floors)
+        {
+            const vec &f = floors[i];
+            float r2 = radii[i]*radii[i];
+            if(vec(c.x - f.x, c.y - f.y, 0).squaredlen() <= r2) continue;
+            if(dir.z < -1e-4f)
+            {
+                float t = (f.z - c.z)/dir.z;
+                vec h = vec(dir).mul(t).add(c);
+                if(t > 0 && t < ringt && vec(h.x - f.x, h.y - f.y, 0).squaredlen() <= r2) { ringt = t; ring = i; }
+            }
+            float a = dir.x*dir.x + dir.y*dir.y;
+            if(a > 1e-6f)
+            {
+                float t = -((c.x - f.x)*dir.x + (c.y - f.y)*dir.y)/a, z = c.z + t*dir.z;
+                vec h = vec(dir).mul(t).add(c);
+                if(t > 0 && t < postt && z >= f.z && z <= f.z + tall && vec(h.x - f.x, h.y - f.y, 0).squaredlen() <= post*post) { postt = t; nearpost = i; }
+            }
+        }
+        return ring >= 0 ? ring : nearpost;
+    }
+
+    // The race start window (/racestarts): random or one of the map's starts. Its pick mode marks
+    // every start in the world, and while the world has the mouse a left click takes the start
+    // nearest the crosshair instead of attacking.
+    static bool racepicking = false, pickheld = false;
+
+    namespace racestartpanel
+    {
+        using sbui::box;
+        using sbui::pt;
+
+        static const int TEXT = 0xF2F4F8, PINK = 0xE05A7A, PINKHOVER = 0xEE7A94, CHOSEN = 0x8F2E49, CARD = 0x161A23,
+                         CONTROL = 0x1B2130, CONTROLHOVER = 0x2A3142, ROWSHADE = 0x12151C;
+
+        static void choose(int n)
+        {
+            defformatstring(cmd, "sb_racestart %d", n);
+            sbui::run(cmd);
+        }
+
+        void drawpanel(float sw, float sh)
+        {
+            bool on = sbui::panelactive(), race = inracenow();
+            int count = countplayerstarts(), start = racestart;
+            float fit = min(1.0f, 0.3f*sw/pt(316));
+            sbui::zoom(fit);
+            float w = pt(300), h = pt(14) + pt(50) + (race ? 0 : pt(50)) + pt(50) + pt(40) + pt(16);
+            float x = sw - w - pt(16), y = (sh - h)/2;
+            box card(x, y, w, h);
+            if(!on) sbui::fade(0.5f);
+            sbui::fill(card, CARD, on ? 245 : 190, pt(14));
+            sbui::outline(card, max(pt(1.5f), 1.0f), on ? PINK : CONTROLHOVER, 255, pt(14));
+            float px = x + pt(16), pw = w - pt(32), cy = y + pt(14);
+            sbui::text("race start", px, cy, pt(24), 0xFFFFFF);
+            if(sbui::iconbutton(box(px + pw - pt(34), cy, pt(34), pt(34)), "x", "", pt(15), CONTROL, TEXT, CONTROLHOVER))
+            {
+                sbui::showpanel(NULL);
+                racepicking = false;
+                return;
+            }
+            const char *key = on ? "Tab: world" : "Tab: panel";
+            float kw = sbui::textwidth(key, pt(14)) + pt(18);
+            box kb(px + pw - pt(42) - kw, cy + pt(4), kw, pt(26));
+            sbui::fill(kb, on ? CHOSEN : CONTROL, 255, pt(7));
+            sbui::text(key, kb.x + pt(9), kb.y + pt(5), pt(14), TEXT);
+            cy += pt(50);
+
+            if(!race)
+            {
+                box row(px, cy, pw, pt(40));
+                sbui::fill(row, ROWSHADE, 255, pt(8));
+                sbui::icon("warning", px + pt(10), cy + pt(11), pt(18), 0xF5B041);
+                sbui::text("races only", px + pt(36), cy + pt(10), pt(18), TEXT);
+                cy += pt(50);
+                sbui::fade(0.5f);
+            }
+
+            sbui::text("Pick in world", px, cy + pt(3), pt(19), TEXT);
+            bool pick = racepicking;
+            if(sbui::toggle(box(px + pw - pt(52), cy, pt(52), pt(28)), pick) && race)
+            {
+                racepicking = pick;
+                if(pick) sbui::setpanelactive(false);
+            }
+            cy += pt(50);
+
+            float cs = pt(19), ch = pt(40), bw = pt(40), gap = pt(8);
+            float rw = sbui::textwidth("random", cs) + pt(28), mw = pw - rw - gap - 2*bw;
+            string mid;
+            if(start < 0) formatstring(mid, "%d starts", count); else formatstring(mid, "%d of %d", start + 1, count);
+            if(sbui::button(box(px, cy, rw, ch), "random", cs, start < 0 ? PINK : CONTROL, TEXT, start < 0 ? PINKHOVER : CONTROLHOVER) && race && start >= 0) choose(-1);
+            float bx = px + rw + gap;
+            if(sbui::button(box(bx, cy, bw, ch), "<", cs, CONTROL, TEXT, CONTROLHOVER) && race && count) choose(start <= 0 ? count - 1 : start - 1);
+            sbui::fill(box(bx + bw, cy, mw, ch), ROWSHADE, 255);
+            sbui::text(mid, bx + bw + (mw - sbui::textwidth(mid, cs))/2, cy + (ch - cs)/2, cs, TEXT);
+            if(sbui::button(box(bx + bw + mw, cy, bw, ch), ">", cs, CONTROL, TEXT, CONTROLHOVER) && race && count) choose(start < 0 || start >= count - 1 ? 0 : start + 1);
+        }
+    }
+
+    // pick mode, from the window or racestartpick, is shown in a race while the world has the mouse
+    bool racestartpicking()
+    {
+        return racepicking && inracenow() && !sbui::openscreenname() && !(sbui::shownpanel() && sbui::panelactive());
+    }
+
+    // an attack key event from the player; true when pick mode took it, so it is no attack
+    bool racestartpickattack(bool on)
+    {
+        if(!on) { bool held = pickheld; pickheld = false; return held; }
+        if(!racestartpicking()) return false;
+        pickheld = true;
+        int n = racestartaimed();
+        if(n >= 0)
+        {
+            racepicking = false;
+            racestartpanel::choose(n);
+        }
+        return true;
+    }
+
+    // racestarts: shows or hides the race start window; racestarts 1 only shows it
+    ICOMMAND(racestarts, "s", (char *show),
+    {
+        bool up = sbui::shownpanel() == (sbui::drawfn)racestartpanel::drawpanel;
+        if(up && !show[0]) { sbui::showpanel(NULL); racepicking = false; }
+        else if(!up) sbui::showpanel(racestartpanel::drawpanel);
+    });
+    // racestartpick: switches pick mode on or off without the window; racestartpick 1/0 sets it
+    ICOMMAND(racestartpick, "s", (char *on),
+    {
+        bool want = on[0] ? atoi(on) != 0 : !racepicking;
+        if(want && !inracenow()) { conoutf(CON_ERROR, "races only"); return; }
+        racepicking = want;
+    });
 
     // Each team's saved spawn of this map and mode is applied on the first tick, and player1 placed
     // at their own team's (the team is not known yet here). A team without a file of its own takes
@@ -280,6 +456,7 @@ namespace game
 
     void spawnmapstart(const char *map)
     {
+        racepicking = false;
         spawns[0].valid = spawns[1].valid = false;
         armedat = -1;
         if(multiplayer(false) || !m_ctf || !server::flagrunactive() || inputreplayactive()) return;

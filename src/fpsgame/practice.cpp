@@ -1328,8 +1328,39 @@ namespace game
         }
     }
 
+    // pick mode of the race start window: every start through walls, the aimed one pink
+    static void drawracestartpick()
+    {
+        if(!racestartpicking()) return;
+        int aimed = racestartaimed(), chosen = racestartchosen();
+        static vector<vec> floors;
+        static vector<float> radii;
+        racestartmarkers(floors, radii);
+        const vector<extentity *> &ents = entities::getents();
+        float tall = player1->eyeheight + player1->aboveeye;
+        glDisable(GL_DEPTH_TEST);
+        int n = 0;
+        loopv(ents) if(ents[i]->type == PLAYERSTART && !ents[i]->attr2 && floors.inrange(n))
+        {
+            vec f = vec(floors[n]).add(vec(0, 0, 0.2f));
+            color(n == aimed ? 0xE05A7A : n == chosen ? 0xFFFFFF : 0x40C0FF);
+            ring(f, radii[n]);
+            if(n == aimed) ring(f, radii[n]*0.8f);
+            gle::defvertex();
+            gle::begin(GL_LINES);
+            gle::attrib(f); gle::attrib(vec(f).add(vec(0, 0, tall)));
+            gle::end();
+            vec dir;
+            vecfromyawpitch(ents[i]->attr1, 0, 1, 0, dir);
+            arrow(f, dir, 8);
+            n++;
+        }
+        glEnable(GL_DEPTH_TEST);
+    }
+
     void renderpractice()
     {
+        if(!editmode) drawracestartpick();
         if(!practicevisualizers || editmode) return;
         const vector<extentity *> &ents = entities::getents();
         loopv(ents)
@@ -1423,8 +1454,19 @@ namespace game
     void renderpracticelabels()
     {
         static int lastframe = -1;
-        if(!practicevisualizers || editmode || lastframe == totalmillis || !canaddparticles()) return;
+        if(editmode || lastframe == totalmillis || !canaddparticles()) return;
         lastframe = totalmillis;
+        if(racestartpicking())
+        {
+            int aimed = racestartaimed(), n = 0;
+            const vector<extentity *> &ents = entities::getents();
+            loopv(ents) if(ents[i]->type == PLAYERSTART && !ents[i]->attr2)
+            {
+                defformatstring(label, "%d", ++n);
+                particle_textcopy(racestartfloor(ents[i]->o).add(vec(0, 0, player1->eyeheight + player1->aboveeye + 3)), label, PART_TEXT, 1, n - 1 == aimed ? 0xE05A7A : 0xFFFFFF, 3.0f);
+            }
+        }
+        if(!practicevisualizers) return;
         stuckexitlabels();
         if(practicegroups || practicehealth) loopi(nummonsterslots())
         {

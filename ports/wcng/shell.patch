@@ -2333,7 +2333,7 @@
 +        glDepthMask(GL_TRUE);
 +        glDisable(GL_DEPTH_TEST);
 +    }
-+    else if(practicevisualizers && !hudhidden && !mainmenu)
++    else if((practicevisualizers || game::racestartpicking()) && !hudhidden && !mainmenu)
 +    {
 +        glEnable(GL_DEPTH_TEST);
 +        glDepthMask(GL_FALSE);
@@ -4317,7 +4317,7 @@
          findplayerspawn(d, ent, tag);
      }
  
-@@ -364,14 +406,24 @@
+@@ -364,14 +406,26 @@
              }
          }
      }
@@ -4339,11 +4339,13 @@
  
      void doattack(bool on)
      {
++        // the player's own key, not a recorded event being played
++        if(!insimtick && racestartpickattack(on)) return;
 +        if(deferinput(INPUT_ATTACK, on ? 1 : 0)) return;
          if(!connected || intermission) return;
          if((player1->attacking = on) && attackspawn) respawn();
      }
-@@ -380,11 +432,17 @@
+@@ -380,11 +434,17 @@
  
      bool canjump()
      {
@@ -4361,7 +4363,7 @@
      bool allowmove(physent *d)
      {
          if(d->type!=ENT_PLAYER) return true;
-@@ -397,6 +455,9 @@
+@@ -397,6 +457,9 @@
      {
          if((d->state!=CS_ALIVE && d->state != CS_LAGGED && d->state != CS_SPAWNING) || intermission) return;
  
@@ -4371,7 +4373,7 @@
          if(local) damage = d->dodamage(damage);
          else if(actor==player1) return;
  
-@@ -419,7 +480,7 @@
+@@ -419,7 +482,7 @@
  
          if(d->health<=0) { if(local) killed(d, actor); }
          else if(d==h) playsound(S_PAIN6);
@@ -4380,7 +4382,7 @@
      }
  
      VARP(deathscore, 0, 1, 1);
-@@ -441,14 +502,14 @@
+@@ -441,14 +504,14 @@
              d->attacking = false;
              //d->pitch = 0;
              d->roll = 0;
@@ -4398,7 +4400,7 @@
          }
      }
  
-@@ -650,14 +711,34 @@
+@@ -650,14 +713,34 @@
  
      VARP(showmodeinfo, 0, 1, 1);
  
@@ -4433,7 +4435,7 @@
  
          clearteaminfo();
  
-@@ -673,6 +754,7 @@
+@@ -673,6 +756,7 @@
              d->maxhealth = 100;
              d->lifesequence = -1;
              d->respawned = d->suicided = -2;
@@ -4441,7 +4443,7 @@
              d->teamkills = 0;
          }
  
-@@ -723,8 +805,12 @@
+@@ -723,8 +807,12 @@
          ai::clearwaypoints(true);
  
          respawnent = -1; // so we don't respawn at an old spot
@@ -4454,7 +4456,7 @@
          entities::resetspawns();
          copystring(clientmap, name ? name : "");
  
-@@ -795,6 +881,15 @@
+@@ -795,6 +883,15 @@
          if(i<movables.length()) return (dynent *)movables[i];
          return NULL;
      }
@@ -4470,7 +4472,7 @@
  
      bool duplicatename(fpsent *d, const char *name = NULL, const char *alt = NULL)
      {
-@@ -871,7 +966,7 @@
+@@ -871,7 +968,7 @@
          else if(d->type==ENT_AI) suicidemonster((monster *)d);
          else if(d->type==ENT_INANIMATE) suicidemovable((movable *)d);
      }
@@ -4479,7 +4481,7 @@
  
      bool needminimap() { return m_ctf || m_protect || m_hold || m_capture || m_collect; }
  
-@@ -1160,11 +1255,21 @@
+@@ -1160,11 +1257,21 @@
  
          if(!m_edit && !m_sp)
          {
@@ -4502,7 +4504,7 @@
      //NEW
  
      MODVARP(showtimeleft, 0, 1, 1);
-@@ -1516,6 +1621,7 @@
+@@ -1516,6 +1623,7 @@
      const char *savedconfig() { return "config.cfg"; }
      const char *restoreconfig() { return "restore.cfg"; }
      const char *defaultconfig() { return "data/defaults.cfg"; }
@@ -4512,7 +4514,7 @@
      const char *wcconfig() { return "wc-ng.cfg"; } //NEW
 --- a/fpsgame/game.h
 +++ b/fpsgame/game.h
-@@ -136,7 +136,10 @@
+@@ -136,7 +138,10 @@
  #define m_checkall(mode, flag) (m_valid(mode) && (gamemodes[(mode) - STARTGAMEMODE].flags&(flag)) == (flag))
  #define m_checkonly(mode, flag, exclude) (m_valid(mode) && (gamemodes[(mode) - STARTGAMEMODE].flags&((flag)|(exclude))) == (flag))
  
@@ -4524,7 +4526,7 @@
  #define m_noammo       (m_check(gamemode, M_NOAMMO|M_NOITEMS))
  #define m_insta        (m_check(gamemode, M_INSTA))
  #define m_tactics      (m_check(gamemode, M_TACTICS))
-@@ -374,8 +377,10 @@
+@@ -374,8 +379,10 @@
      int ammo[NUMGUNS];
      int aitype, skill;
  
@@ -4536,7 +4538,7 @@
      void baseammo(int gun, int k = 2, int scale = 1)
      {
          ammo[gun] = (itemstats[gun-GUN_SG].add*k)/scale;
-@@ -437,6 +442,7 @@
+@@ -437,6 +444,7 @@
  
      void respawn()
      {
@@ -4544,7 +4546,7 @@
          maxhealth = 100;
          health = maxhealth;
          armour = 0;
-@@ -497,8 +503,8 @@
+@@ -497,8 +505,8 @@
          {
              armourtype = A_BLUE;
              armour = 50;
@@ -4555,7 +4557,7 @@
          }
          else if(m_sp)
          {
-@@ -556,7 +562,8 @@
+@@ -556,7 +564,8 @@
      int lasttaunt;
      int lastpickup, lastpickupmillis, lastbase, lastrepammo, flagpickup, tokens;
      vec lastcollect;
@@ -4565,7 +4567,7 @@
      editinfo *edit;
      float deltayaw, deltapitch, deltaroll, newyaw, newpitch, newroll;
      int smoothmillis;
-@@ -568,7 +575,7 @@
+@@ -568,7 +577,7 @@
  
      vec muzzle;
  
@@ -4574,7 +4576,7 @@
      {
          name[0] = origname[0] = team[0] = info[0] = 0; //NEW added origname
          //NEW
-@@ -605,6 +612,7 @@
+@@ -605,6 +614,7 @@
          vec push(dir);
          push.mul((actor==this && guns[gun].exprad ? EXP_SELFPUSH : 1.0f)*guns[gun].hitpush*damage/weight);
          vel.add(push);
@@ -4582,7 +4584,7 @@
      }
  
      void stopattacksound()
-@@ -696,10 +704,12 @@
+@@ -696,10 +706,12 @@
      extern void preloadentities();
      extern void renderentities();
      extern void resettriggers();
@@ -4595,7 +4597,7 @@
      extern void spawnitems(bool force = false);
      extern void putitems(packetbuf &p);
      extern void setspawn(int i, bool on);
-@@ -711,6 +721,8 @@
+@@ -711,6 +723,8 @@
      extern void repammo(fpsent *d, int type, bool local = true);
  }
  
@@ -4604,7 +4606,7 @@
  namespace game
  {
      struct clientmode
-@@ -796,6 +808,7 @@
+@@ -796,6 +810,7 @@
      extern time_t gametimestamp; //NEW
      extern int mapstart; //NEW
      extern bool connected, remote, demoplayback;
@@ -4612,7 +4614,7 @@
      extern ENetAddress demoserver; //NEW
      extern string servdesc;
      extern vector<uchar> messages;
-@@ -811,6 +824,9 @@
+@@ -811,6 +826,9 @@
      extern void sendmapinfo();
      extern void stopdemo();
      extern void changemap(const char *name, int mode);
@@ -4622,7 +4624,7 @@
      extern void forceintermission();
      extern void c2sinfo(bool force = false);
      extern void sendposition(fpsent *d, bool reliable = false);
-@@ -821,9 +837,12 @@
+@@ -821,9 +839,12 @@
      extern vector<monster *> monsters;
  
      extern void clearmonsters();
@@ -4635,7 +4637,7 @@
      extern void rendermonsters();
      extern void suicidemonster(monster *m);
      extern void hitmonster(int damage, monster *m, fpsent *at, const vec &vel, int gun);
-@@ -836,8 +855,10 @@
+@@ -836,8 +857,10 @@
      extern vector<movable *> movables;
  
      extern void clearmovables();
@@ -4646,7 +4648,7 @@
      extern void rendermovables();
      extern void suicidemovable(movable *m);
      extern void hitmovable(int damage, movable *m, fpsent *at, const vec &vel, int gun);
-@@ -854,16 +875,19 @@
+@@ -854,16 +877,19 @@
      extern bool intersect(dynent *d, const vec &from, const vec &to, float &dist = intersectdist);
      extern dynent *intersectclosest(const vec &from, const vec &to, fpsent *at, float &dist = intersectdist);
      extern void clearbouncers();
@@ -4666,7 +4668,7 @@
      extern void gunselect(int gun, fpsent *d);
      extern void weaponswitch(fpsent *d);
      extern void avoidweapons(ai::avoidset &obstacles, float radius);
-@@ -895,6 +919,7 @@
+@@ -895,6 +921,7 @@
      extern void moveragdolls();
      extern void changedplayermodel();
      extern const playermodelinfo &getplayermodelinfo(fpsent *d);
@@ -4674,7 +4676,7 @@
      extern int chooserandomplayermodel(int seed);
      extern void swayhudgun(int curtime);
      extern vec hudgunorigin(int gun, const vec &from, const vec &to, fpsent *d);
-@@ -910,12 +935,26 @@
+@@ -910,12 +937,26 @@
      extern const char *getdemofile(const char *file, bool init);
      extern void forcemap(const char *map, int mode);
      extern void forcepaused(bool paused);
@@ -4704,7 +4706,7 @@
 +#endif
 --- a/fpsgame/render.cpp
 +++ b/fpsgame/render.cpp
-@@ -33,8 +33,38 @@
+@@ -33,8 +35,38 @@
      void clearragdolls()
      {
          ragdolls.deletecontents();
@@ -4743,7 +4745,7 @@
      void moveragdolls()
      {
          loopv(ragdolls)
-@@ -342,6 +372,8 @@
+@@ -342,6 +374,8 @@
              renderplayer(d, getplayermodelinfo(d), team, fade, mainpass);
          } 
          if(isthirdperson() && !followingplayer() && (player1->state!=CS_DEAD || hidedead != 1)) renderplayer(player1, getplayermodelinfo(player1), teamskins || m_teammode ? 1 : 0, 1, mainpass);
@@ -4754,7 +4756,7 @@
          entities::renderentities();
 --- a/fpsgame/scoreboard.cpp
 +++ b/fpsgame/scoreboard.cpp
-@@ -834,6 +834,8 @@
+@@ -834,6 +836,8 @@
              }
          }
      }
@@ -4763,7 +4765,7 @@
  
      struct scoreboardgui : g3d_callback
      {
-@@ -856,7 +858,8 @@
+@@ -856,7 +860,8 @@
          void gui(g3d_gui &g, bool firstpass)
          {
              g.start(menustart, 0.03f, NULL, false);
@@ -4773,7 +4775,7 @@
              g.end();
          }
  
-@@ -879,12 +882,16 @@
+@@ -879,12 +884,16 @@
          return showscoreboard != 0; //NEW
      }
  
@@ -4793,7 +4795,7 @@
      FVARP(hudscorescale, 0.5, 1.0, 2.0);
 --- a/fpsgame/server.cpp
 +++ b/fpsgame/server.cpp
-@@ -38,12 +38,19 @@
+@@ -38,12 +40,19 @@
  
          virtual bool flush(clientinfo *ci, int fmillis);
          virtual void process(clientinfo *ci) {}
@@ -4813,7 +4815,7 @@
          int millis;
  
          bool flush(clientinfo *ci, int fmillis);
-@@ -56,10 +63,22 @@
+@@ -56,10 +65,22 @@
          int rays;
          float dist;
          vec dir;
@@ -4836,7 +4838,7 @@
          int id, gun;
          vec from, to;
          vector<hitinfo> hits;
-@@ -69,6 +88,9 @@
+@@ -69,6 +90,9 @@
  
      struct explodeevent : timedevent
      {
@@ -4846,7 +4848,7 @@
          int id, gun;
          vector<hitinfo> hits;
  
-@@ -79,11 +101,16 @@
+@@ -79,11 +103,16 @@
  
      struct suicideevent : gameevent
      {
@@ -4863,7 +4865,7 @@
          int ent;
  
          void process(clientinfo *ci);
-@@ -296,7 +323,7 @@
+@@ -296,7 +325,7 @@
              events.deletecontents();
              overflow = 0;
              timesync = false;
@@ -4872,7 +4874,7 @@
              exceeded = 0;
              pushed = 0;
              clientmap[0] = '\0';
-@@ -310,7 +337,7 @@
+@@ -310,7 +339,7 @@
              state.reassign();
              events.deletecontents();
              timesync = false;
@@ -4881,7 +4883,7 @@
          }
  
          void cleanclipboard(bool fullclean = true)
-@@ -856,6 +883,15 @@
+@@ -856,6 +885,15 @@
      servmode *smode = NULL;
  
      bool canspawnitem(int type) { return !m_noitems && (type>=I_SHELLS && type<=I_QUAD && (!m_noammo || type<I_SHELLS || type>I_CARTRIDGES)); }
@@ -4897,7 +4899,7 @@
  
      int spawntime(int type)
      {
-@@ -880,7 +916,8 @@
+@@ -880,7 +918,8 @@
          return sec*1000;
      }
  
@@ -4907,7 +4909,7 @@
      {
          switch(type)
          {
-@@ -894,6 +931,9 @@
+@@ -894,6 +933,9 @@
                  return false;
          }
      }
@@ -4917,7 +4919,7 @@
   
      bool pickup(int i, int sender)         // server side item pickup, acknowledge first client that gets it
      {
-@@ -906,7 +946,7 @@
+@@ -906,7 +948,7 @@
              return false;
          }
          sents[i].spawned = false;
@@ -4926,7 +4928,7 @@
          sendf(-1, 1, "ri3", N_ITEMACC, i, sender);
          ci->state.pickup(sents[i].type);
          return true;
-@@ -959,6 +999,36 @@
+@@ -959,6 +1001,36 @@
  
      VAR(persistteams, 0, 0, 1);
  
@@ -4963,7 +4965,7 @@
      void autoteam()
      {
          static const char * const teamnames[2] = {"good", "evil"};
-@@ -1380,7 +1450,7 @@
+@@ -1380,7 +1452,7 @@
  
      void changegamespeed(int val, clientinfo *ci = NULL)
      {
@@ -4972,7 +4974,7 @@
          if(gamespeed==val) return;
          gamespeed = val;
          sendf(-1, 1, "riii", N_GAMESPEED, gamespeed, ci ? ci->clientnum : -1);
-@@ -1389,6 +1459,26 @@
+@@ -1389,6 +1461,26 @@
      void forcegamespeed(int speed)
      {
          changegamespeed(speed);
@@ -4999,7 +5001,7 @@
      }
  
      int scaletime(int t) { return t*gamespeed; }
-@@ -1900,7 +1990,7 @@
+@@ -1900,7 +1992,7 @@
          sendstring(smapname, p);
          putint(p, gamemode);
          putint(p, notgotitems ? 1 : 0);
@@ -5008,7 +5010,7 @@
          {
              putint(p, N_TIMEUP);
              putint(p, gamemillis < gamelimit && !interm ? max((gamelimit - gamemillis)/1000, 1) : 0);
-@@ -2065,8 +2155,13 @@
+@@ -2065,8 +2157,13 @@
          aiman::clearai();
  
          gamemode = mode;
@@ -5023,7 +5025,7 @@
          interm = 0;
          nextexceeded = 0;
          copystring(smapname, s);
-@@ -2082,22 +2177,36 @@
+@@ -2082,22 +2179,36 @@
  
          if(!m_mp(gamemode)) kicknonlocalclients(DISC_LOCAL);
  
@@ -5064,7 +5066,7 @@
              if(m_mp(gamemode) && ci->state.state!=CS_SPECTATOR) sendspawn(ci);
          }
  
-@@ -2114,6 +2223,21 @@
+@@ -2114,6 +2225,21 @@
          }
  
          if(smode) smode->setup();
@@ -5086,7 +5088,7 @@
      }
  
      void rotatemap(bool next)
-@@ -2285,6 +2409,8 @@
+@@ -2285,6 +2411,8 @@
      void dodamage(clientinfo *target, clientinfo *actor, int damage, int gun, const vec &hitpush = vec(0, 0, 0))
      {
          gamestate &ts = target->state;
@@ -5095,7 +5097,7 @@
          ts.dodamage(damage);
          if(target!=actor && !isteam(target->team, actor->team)) actor->state.damage += damage;
          sendf(-1, 1, "ri6", N_DAMAGE, target->clientnum, actor->clientnum, damage, ts.armour, ts.health);
-@@ -2386,7 +2512,7 @@
+@@ -2386,7 +2514,7 @@
      {
          gamestate &gs = ci->state;
          int wait = millis - gs.lastshot;
@@ -5104,7 +5106,7 @@
             wait<gs.gunwait ||
             gun<GUN_FIST || gun>GUN_PISTOL ||
             gs.ammo[gun]<=0 || (guns[gun].range && from.dist(to) > guns[gun].range + 1))
-@@ -2515,7 +2641,7 @@
+@@ -2515,7 +2643,7 @@
                              sents[i].spawned = true;
                              sendf(-1, 1, "ri2", N_ITEMSPAWN, i);
                          }
@@ -5113,7 +5115,7 @@
                          {
                              sendf(-1, 1, "ri2", N_ANNOUNCE, sents[i].type);
                          }
-@@ -2550,7 +2676,7 @@
+@@ -2550,7 +2678,7 @@
              {
                  if(demorecord) enddemorecord();
                  interm = -1;
@@ -5122,7 +5124,7 @@
              }
          }
  
-@@ -2582,6 +2708,11 @@
+@@ -2582,6 +2710,11 @@
      void checkmaps(int req = -1)
      {
          if(m_edit || !smapname[0]) return;
@@ -5134,7 +5136,7 @@
          vector<crcinfo> crcs;
          int total = 0, unsent = 0, invalid = 0;
          if(mcrc) crcs.add(crcinfo(mcrc, clients.length() + 1));
-@@ -2961,8 +3092,9 @@
+@@ -2961,8 +3094,9 @@
          if(mastermode>=MM_LOCKED) ci->state.state = CS_SPECTATOR;
          ci->state.lasttimeplayed = lastmillis;
  
@@ -5145,7 +5147,7 @@
  
          sendwelcome(ci);
          if(restorescore(ci)) sendresume(ci);
-@@ -3837,5 +3969,7 @@
+@@ -3837,5 +3971,7 @@
      }
  
      #include "aiman.h"
@@ -5155,7 +5157,7 @@
  
 --- a/fpsgame/waypoint.cpp
 +++ b/fpsgame/waypoint.cpp
-@@ -419,13 +419,14 @@
+@@ -419,13 +421,14 @@
      }
  
      static inline float heapscore(waypoint *q) { return q->score(); }
@@ -5171,7 +5173,7 @@
          static vector<waypoint *> queue;
  
          if(!routeid)
-@@ -805,5 +806,34 @@
+@@ -805,5 +808,34 @@
          clearwpcache();
      }
      ICOMMAND(movewaypoints, "iii", (int *dx, int *dy, int *dz), movewaypoints(vec(*dx, *dy, *dz)));
@@ -5209,7 +5211,7 @@
 +}
 --- a/fpsgame/weapon.cpp
 +++ b/fpsgame/weapon.cpp
-@@ -21,6 +21,7 @@
+@@ -21,6 +23,7 @@
  
      void gunselect(int gun, fpsent *d)
      {
@@ -5217,7 +5219,7 @@
          if(gun!=d->gunselect)
          {
              addmsg(N_GUNSELECT, "rci", d, gun);
-@@ -44,7 +45,11 @@
+@@ -44,7 +47,11 @@
          if(gun != player1->gunselect) gunselect(gun, player1);
          else playsound(S_NOAMMO);
      }
@@ -5230,7 +5232,7 @@
  
      int getweapon(const char *name)
      {
-@@ -61,8 +66,26 @@
+@@ -61,8 +68,26 @@
          if(force || player1->ammo[gun]) gunselect(gun, player1);
          else playsound(S_NOAMMO);
      }
@@ -5258,7 +5260,7 @@
      void cycleweapon(int numguns, int *guns, bool force = false)
      {
          if(numguns<=0 || player1->state!=CS_ALIVE) return;
-@@ -81,6 +104,7 @@
+@@ -81,6 +106,7 @@
      }
      ICOMMAND(cycleweapon, "V", (tagval *args, int numargs),
      {
@@ -5266,7 +5268,7 @@
           int numguns = min(numargs, 7);
           int guns[7];
           loopi(numguns) guns[i] = getweapon(args[i].getstr());
-@@ -104,6 +128,7 @@
+@@ -104,6 +130,7 @@
  
      ICOMMAND(weapon, "V", (tagval *args, int numargs),
      {
@@ -5274,7 +5276,7 @@
          if(player1->state!=CS_ALIVE) return;
          loopi(7)
          {
-@@ -197,8 +222,8 @@
+@@ -197,8 +224,8 @@
          switch(type)
          {
              case BNC_GRENADE: bnc.collidetype = COLLIDE_ELLIPSE_PRECISE; break;
@@ -5285,7 +5287,7 @@
          }
  
          vec dir(to);
-@@ -227,7 +252,7 @@
+@@ -227,7 +254,7 @@
          bouncer *b = (bouncer *)d;
          if(b->bouncetype != BNC_GIBS || b->bounces >= 2) return;
          b->bounces++;
@@ -5294,7 +5296,7 @@
      }
          
      void updatebouncers(int time)
-@@ -245,12 +270,15 @@
+@@ -245,12 +272,15 @@
              if(bnc.bouncetype==BNC_GRENADE) stopped = bounce(&bnc, 0.6f, 0.5f, 0.8f) || (bnc.lifetime -= time)<0;
              else
              {
@@ -5312,7 +5314,7 @@
                  }
              }
              if(stopped)
-@@ -282,6 +310,8 @@
+@@ -282,6 +312,8 @@
      }
  
      void clearbouncers() { bouncers.deletecontents(); }
@@ -5321,7 +5323,7 @@
  
      struct projectile
      {
-@@ -314,6 +344,21 @@
+@@ -314,6 +346,21 @@
          p.id = local ? lastmillis : id;
      }
  
@@ -5343,7 +5345,7 @@
      void removeprojectiles(fpsent *owner)
      {
          // can't use loopv here due to strange GCC optimizer bug
-@@ -337,11 +382,11 @@
+@@ -337,11 +384,11 @@
  
      void spawnbouncer(const vec &p, const vec &vel, fpsent *d, int type, entitylight *light = NULL)
      {
@@ -5357,7 +5359,7 @@
      }
  
      void gibeffect(int damage, const vec &vel, fpsent *d)
-@@ -392,7 +437,7 @@
+@@ -392,7 +439,7 @@
                      damagecompass(damage, at ? at->o : f->o);
                      playsound(S_PAIN6);
                  }
@@ -5366,7 +5368,7 @@
              }
          }
      }
-@@ -407,7 +452,7 @@
+@@ -407,7 +454,7 @@
          vec middle = o->o;
          middle.z += (o->aboveeye-o->eyeheight)/2;
          float dist = middle.dist(v, dir);
@@ -5375,7 +5377,7 @@
          if(dist<0) dist = 0;
          return dist;
      }
-@@ -437,7 +482,7 @@
+@@ -437,7 +484,7 @@
          if(gun==GUN_RL) adddynlight(v, 1.15f*guns[gun].exprad, vec(2, 1.5f, 1), 700, 100, 0, guns[gun].exprad/2, vec(1, 0.75f, 0.5f));
          else if(gun==GUN_GL) adddynlight(v, 1.15f*guns[gun].exprad, vec(0.5f, 1.5f, 2), 600, 100, 0, 8, vec(0.25f, 1, 1));
          else adddynlight(v, 1.15f*guns[gun].exprad, vec(2, 1.5f, 1), 700, 100);
@@ -5384,7 +5386,7 @@
          vec debrisvel = vec(owner->o).sub(v).safenormalize(), debrisorigin(v);
          if(gun==GUN_RL) debrisorigin.add(vec(debrisvel).mul(8));
          if(numdebris)
-@@ -813,6 +858,7 @@
+@@ -813,6 +860,7 @@
          if(attacktime<d->gunwait) return;
          d->gunwait = 0;
          if((d==player1 || d->ai) && !d->attacking) return;
@@ -5392,7 +5394,7 @@
          d->lastaction = lastmillis;
          d->lastattackgun = d->gunselect;
          if(!d->ammo[d->gunselect])
-@@ -831,6 +877,7 @@
+@@ -831,6 +879,7 @@
          vec from = d->o, to = targ, dir = vec(to).sub(from).safenormalize();
          float dist = to.dist(from);
          vec kickback = vec(dir).mul(guns[d->gunselect].kickamount*-2.5f);
@@ -5400,7 +5402,7 @@
          d->vel.add(kickback);
          float shorten = 0;
          if(guns[d->gunselect].range && dist > guns[d->gunselect].range)
-@@ -1003,12 +1050,35 @@
+@@ -1003,12 +1052,35 @@
      {
          removebouncers(d);
          removeprojectiles(d);
@@ -5437,7 +5439,7 @@
          updatebouncers(curtime); // need to do this after the player shoots so grenades don't end up inside player's BB next frame
          fpsent *following = followingplayer();
          if(!following) following = player1;
-@@ -1034,5 +1104,81 @@
+@@ -1034,5 +1106,81 @@
              obstacles.avoidnear(NULL, bnc.o.z + guns[GUN_GL].exprad + 1, bnc.o, radius + guns[GUN_GL].exprad);
          }
      }
@@ -5521,7 +5523,7 @@
  
 --- a/mod/cubescript.h
 +++ b/mod/cubescript.h
-@@ -228,7 +228,7 @@
+@@ -228,7 +230,7 @@
          return -1;
      }
  
@@ -5532,7 +5534,7 @@
          intret(cn);
 --- a/mod/events.cpp
 +++ b/mod/events.cpp
-@@ -788,8 +788,7 @@
+@@ -788,8 +790,7 @@
                  strtool *msg = new strtool(sizeof(string)*2);
                  msg->fmt("\fs\f3warning:\fr %s event installed from file %s (\fs\f3%s\fr)!", EVENTNAMES[w->event], filename, w->msg);
  
@@ -5544,7 +5546,7 @@
              }
 --- a/mod/extinfo.cpp
 +++ b/mod/extinfo.cpp
-@@ -72,14 +72,19 @@
+@@ -72,14 +74,19 @@
          {
              int val;
              int validuntil;
@@ -5572,7 +5574,7 @@
              bool valid() { return totalmillis <= validuntil; }
 --- a/mod/mod.cpp
 +++ b/mod/mod.cpp
-@@ -28,7 +28,7 @@
+@@ -28,7 +30,7 @@
  #include <openssl/ssl.h>
  
  #ifdef __APPLE__
@@ -5581,7 +5583,7 @@
  #include <mach/mach.h>
  #include <mach/mach_time.h>
  #endif
-@@ -276,15 +276,7 @@
+@@ -276,15 +278,7 @@
              return (ullong)((tv.tv_sec*1000000000LL)+(tv.tv_usec*1000))-nanosecbase;
          abort();
  #else
@@ -5600,7 +5602,7 @@
      }
 --- a/mod/neutral-player-names.cpp
 +++ b/mod/neutral-player-names.cpp
-@@ -83,11 +83,11 @@
+@@ -83,11 +85,11 @@
  
      if (pool.empty())
      {
@@ -5617,7 +5619,7 @@
 \ No newline at end of file
 --- a/shared/command.h
 +++ b/shared/command.h
-@@ -40,7 +40,7 @@
+@@ -40,7 +42,7 @@
  
  enum { ID_VAR, ID_FVAR, ID_SVAR, ID_COMMAND, ID_ALIAS, ID_LOCAL };
  
@@ -5626,7 +5628,7 @@
  
  struct ident;
  
-@@ -338,6 +338,11 @@
+@@ -338,6 +340,11 @@
  #define ICOMMAND(name, nargs, proto, b) ICOMMANDN(name, ICOMMANDNAME(name), nargs, proto, b)
  #define ICOMMANDSNAME _icmds_
  #define ICOMMANDS(name, nargs, proto, b) ICOMMANDNS(name, ICOMMANDSNAME, nargs, proto, b)
@@ -5640,7 +5642,7 @@
  #define MODVARN(name, global, min, cur, max) _VAR(name, global, min, cur, max, IDF_MODVAR)
 --- a/shared/cube.h
 +++ b/shared/cube.h
-@@ -41,12 +41,14 @@
+@@ -41,12 +43,14 @@
      #include <dbghelp.h>
      #include <intrin.h>
    #endif
@@ -5657,7 +5659,7 @@
      #define GL_GLEXT_LEGACY
      #define __glext_h_
      #include <OpenGL/gl.h>
-@@ -61,6 +63,7 @@
+@@ -61,6 +65,7 @@
  #include <zlib.h>
  
  #include "tools.h"
@@ -5667,7 +5669,7 @@
  #include "command.h"
 --- a/shared/ents.h
 +++ b/shared/ents.h
-@@ -31,7 +31,8 @@
+@@ -31,7 +33,8 @@
      EF_RENDER    = 1<<5,
      EF_SOUND     = 1<<6,
      EF_SPAWNED   = 1<<7,
@@ -5677,7 +5679,7 @@
  };
  
  struct extentity : entity                       // part of the entity that doesn't get saved to disk
-@@ -69,6 +70,7 @@
+@@ -69,6 +72,7 @@
  {
      vec o, vel, falling;                        // origin, velocity
      vec deltapos, newpos;                       // movement interpolation
@@ -5685,7 +5687,7 @@
      float yaw, pitch, roll;
      float maxspeed;                             // cubes per second, 100 for player
      float radius, eyeheight, aboveeye;          // bounding box size
-@@ -77,8 +79,8 @@
+@@ -77,8 +81,8 @@
  
      ushort timeinair;
      uchar inwater;
@@ -5696,7 +5698,7 @@
  
      uchar physstate;                            // one of PHYS_* above
      uchar state, editstate;                     // one of CS_* above
-@@ -87,7 +89,7 @@
+@@ -87,7 +91,7 @@
  
      bool blocked;                               // used by physics to signal ai
  
@@ -5705,7 +5707,7 @@
                 radius(4.1f), eyeheight(14), aboveeye(1), xradius(4.1f), yradius(4.1f), zmargin(0),
                 state(CS_ALIVE), editstate(CS_ALIVE), type(ENT_PLAYER),
                 collidetype(COLLIDE_ELLIPSE),
-@@ -105,10 +107,12 @@
+@@ -105,10 +109,12 @@
          inwater = 0;
          timeinair = 0;
          jumping = false;
@@ -5719,7 +5721,7 @@
      }
  
      vec feetpos(float offset = 0) const { return vec(o).add(vec(0, 0, offset - eyeheight)); }
-@@ -196,7 +200,7 @@
+@@ -196,7 +202,7 @@
  
  struct dynent : physent                         // animated characters, or characters that can receive input
  {
@@ -5728,7 +5730,7 @@
  
      entitylight light;
      animinterpinfo animinterp[MAXANIMPARTS];
-@@ -220,8 +224,8 @@
+@@ -220,8 +226,8 @@
                 
      void stopmoving()
      {
@@ -5741,7 +5743,7 @@
      void reset()
 --- a/shared/iengine.h
 +++ b/shared/iengine.h
-@@ -1,10 +1,11 @@
+@@ -1,10 +3,11 @@
  // the interface the game uses to access the engine
  
  extern int connmillis;                  //NEW
@@ -5757,7 +5759,7 @@
  extern uint totalsecs;
  extern int gamespeed, paused;
  
-@@ -252,7 +253,15 @@
+@@ -252,7 +255,15 @@
  extern void findents(int low, int high, bool notspawned, const vec &pos, const vec &radius, vector<int> &found);
  extern void mpeditent(int i, const vec &o, int type, int attr1, int attr2, int attr3, int attr4, int attr5, bool local);
  extern vec getselpos();
@@ -5773,7 +5775,7 @@
  extern int getmapversion();
  extern void renderentcone(const extentity &e, const vec &dir, float radius, float angle);
  extern void renderentarrow(const extentity &e, const vec &dir, float radius);
-@@ -322,6 +331,9 @@
+@@ -322,6 +333,9 @@
  extern void damageblend(int n);
  extern void damagecompass(int n, const vec &loc);
  extern void cleardamagescreen();
@@ -5783,7 +5785,7 @@
  
  extern vec minimapcenter, minimapradius, minimapscale;
  extern void bindminimap();
-@@ -386,7 +398,17 @@
+@@ -386,7 +400,17 @@
  extern void fixmapname(char *name);
  extern void getmapfilenames(const char *fname, const char *cname, char *pakname, char *mapname, char *cfgname);
  extern uint getmapcrc();
@@ -5801,7 +5803,7 @@
  extern bool loadents(const char *fname, vector<entity> &ents, uint *crc = NULL);
  
  // physics
-@@ -397,12 +419,20 @@
+@@ -397,12 +421,20 @@
  extern void moveplayer(physent *pl, int moveres, bool local);
  extern bool moveplayer(physent *pl, int moveres, bool local, int curtime);
  extern bool collide(physent *d, const vec &dir = vec(0, 0, 0), float cutoff = 0.0f, bool playercol = true, bool insideplayercol = false);
@@ -5823,7 +5825,7 @@
  extern void dropenttofloor(entity *e);
  extern bool droptofloor(vec &o, float radius, float height);
  
-@@ -464,6 +494,7 @@
+@@ -464,6 +496,7 @@
  
  extern void moveragdoll(dynent *d);
  extern void cleanragdoll(dynent *d);
@@ -5831,7 +5833,7 @@
  
  // server
  #define MAXCLIENTS 128                 // DO NOT set this any higher
-@@ -598,5 +629,6 @@
+@@ -598,5 +631,6 @@
  extern bool g3d_movecursor(int dx, int dy);
  extern void g3d_cursorpos(float &x, float &y);
  extern void g3d_resetcursor();
@@ -5840,7 +5842,7 @@
  
 --- a/shared/igame.h
 +++ b/shared/igame.h
-@@ -33,6 +33,14 @@
+@@ -33,6 +35,14 @@
      extern int filterservermod;
      //NEW END
      extern void parseoptions(vector<const char *> &args);
@@ -5855,7 +5857,7 @@
  
      extern void gamedisconnect(bool cleanup);
      extern void parsepacketclient(int chan, packetbuf &p);
-@@ -46,13 +54,17 @@
+@@ -46,13 +56,17 @@
      extern void changemap(const char *name);
      extern void forceedit(const char *name);
      extern bool ispaused();
@@ -5873,7 +5875,7 @@
      extern const char *autoexec();
      extern const char *wcautoexec(); //NEW
      extern const char *wcconfig(); //NEW
-@@ -79,16 +91,33 @@
+@@ -79,16 +93,34 @@
      extern void preload();
      extern float abovegameplayhud(int w, int h);
      extern void gameplayhud(int w, int h);
@@ -5901,6 +5903,7 @@
 +    // a hub player's run is being spectated: the spectator binds apply
 +    extern bool spectating();
 +    extern void renderpractice();
++    extern bool racestartpicking(); // the race start window's pick mode draws through renderpractice
 +    extern void tellsharness(); // a harness command changed the game: marks the run's provenance
 +    extern void begintick();
 +    extern void enddisplay();
@@ -5909,7 +5912,7 @@
      extern void writegamedata(vector<char> &extras);
 --- a/shared/stream.cpp
 +++ b/shared/stream.cpp
-@@ -311,7 +311,8 @@
+@@ -311,7 +314,8 @@
  
  //NEW END
  
@@ -5919,7 +5922,7 @@
  struct packagedir
  {
      char *dir, *filter;
-@@ -416,7 +417,8 @@
+@@ -416,7 +420,8 @@
      bool exists = true;
      if(mode[0]=='w' || mode[0]=='a') path = parentdir(path);
  #ifdef WIN32
@@ -5929,7 +5932,7 @@
  #else
      if(access(path[0] ? path : ".", mode[0]=='w' || mode[0]=='a' ? W_OK : (mode[0]=='d' ? X_OK : R_OK)) == -1) exists = false;
  #endif
-@@ -484,6 +486,7 @@
+@@ -484,6 +489,7 @@
      if(!subhomedir(pdir, sizeof(pdir), dir) || !fixpackagedir(pdir)) return NULL;
      streamlocker sl; //NEW
      copystring(homedir, pdir);
@@ -5937,7 +5940,7 @@
      return homedir;
  }
  
-@@ -496,6 +499,44 @@
+@@ -496,6 +502,44 @@
  //NEW END
  
  
@@ -5982,7 +5985,7 @@
  const char *addpackagedir(const char *dir)
  {
  //NEW
-@@ -524,11 +565,78 @@
+@@ -524,11 +568,78 @@
      return pf.dir;
  }
  
@@ -6061,7 +6064,7 @@
      if(homedir[0])
      {
          nformatstring(s, sizeof(locals), "%s%s", homedir, filename); // formatstring -> nformatstring
-@@ -556,6 +664,11 @@
+@@ -556,6 +667,11 @@
          nformatstring(s, sizeof(locals), "%s%s", pf.dir, filename); // formatstring -> nformatstring
          if(fileexists(s, mode)) return s;
      }
@@ -6073,7 +6076,7 @@
      if(mode[0]=='e') return NULL;
      return filename;
  }
-@@ -628,6 +741,11 @@
+@@ -628,6 +744,11 @@
          formatstring(s, "%s%s", homedir, dirname);
          if(listdir(s, false, ext, files)) dirs++;
      }
@@ -6085,7 +6088,7 @@
      loopv(packagedirs)
      {
          packagedir &pf = packagedirs[i];
-@@ -636,6 +754,11 @@
+@@ -636,6 +757,11 @@
          formatstring(s, "%s%s", pf.dir, dirname);
          if(listdir(s, false, ext, files)) dirs++;
      }
@@ -6099,7 +6102,7 @@
  #endif
 --- a/shared/tools.cpp
 +++ b/shared/tools.cpp
-@@ -78,6 +78,32 @@
+@@ -78,6 +81,32 @@
      for(uint i = 1; i < N; i++)
          state[i] = seed = 1812433253U * (seed ^ (seed >> 30)) + i;
      next = 0;
@@ -6134,7 +6137,7 @@
  uint randomMT()
 --- a/shared/tools.h
 +++ b/shared/tools.h
-@@ -129,6 +129,9 @@
+@@ -129,6 +132,9 @@
  
  #define rnd(x) ((int)(randomMT()&0x7FFFFFFF)%(x))
  #define rndscale(x) (float((randomMT()&0x7FFFFFFF)*double(x)/double(0x7FFFFFFF)))
@@ -6144,7 +6147,7 @@
  #define detrnd(s, x) ((int)(((((uint)(s))*1103515245+12345)>>16)%(x)))
  
  #define loop(v,m) for(int v = 0; v < int(m); ++v)
-@@ -1457,7 +1460,7 @@
+@@ -1457,7 +1463,7 @@
  static inline bool cubecaseequal(const char *s1, const char *s2, int n = INT_MAX) { return !cubecasecmp(s1, s2, n); }
  extern char *cubecasefind(const char *haystack, const char *needle);
  
@@ -6153,7 +6156,7 @@
  
  
  //NEW
-@@ -1491,9 +1494,13 @@
+@@ -1491,9 +1497,13 @@
  extern bool createdir(const char *path);
  extern size_t fixpackagedir(char *dir);
  extern const char *sethomedir(const char *dir);
@@ -6167,7 +6170,7 @@
  extern bool findzipfile(const char *filename);
  extern stream *openrawfile(const char *filename, const char *mode);
  extern stream *openzipfile(const char *filename, const char *mode);
-@@ -1507,6 +1514,11 @@
+@@ -1507,6 +1517,11 @@
  extern int listzipfiles(const char *dir, const char *ext, vector<char *> &files);
  extern void seedMT(uint seed);
  extern uint randomMT();
@@ -6181,7 +6184,7 @@
  
 --- a/engine/client.cpp
 +++ b/engine/client.cpp
-@@ -8,7 +8,7 @@
+@@ -8,7 +11,7 @@
  
  bool multiplayer(bool msg)
  {
@@ -6190,7 +6193,7 @@
      if(val && msg) conoutf(CON_ERROR, "operation not available in multiplayer");
      return val;
  }
-@@ -191,7 +191,7 @@
+@@ -191,7 +194,7 @@
  
  void sendclientpacket(ENetPacket *packet, int chan)
  {
@@ -6199,7 +6202,7 @@
      else localclienttoserver(chan, packet);
  }
  
-@@ -209,7 +209,13 @@
+@@ -209,7 +212,13 @@
  void localservertoclient(int chan, ENetPacket *packet)   // processes any updates from the server
  {
      packetbuf p(packet);
@@ -6214,7 +6217,7 @@
  }
  
  void clientkeepalive() { if(clienthost) enet_host_service(clienthost, NULL, 0); }
-@@ -246,7 +252,7 @@
+@@ -246,7 +255,7 @@
           
          case ENET_EVENT_TYPE_RECEIVE:
              if(discmillis) conoutf("attempting to disconnect...");
