@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.5
+
+- Splits: a split can have several triggers; the first one reached times it.
+- Race servers: dying and /suicide work again after a quick respawn then edit mode.
+- Vanilla and wc-ng clients: leaving edit mode on a race server gets the server's map again.
+- Vanilla and wc-ng clients: watch a replay without leaving a race server.
+- wc-ng client: a replay video rendered while minimized no longer skips frames.
+- Discord: map posts wait 2 minutes, and players on the same race server map share one line.
+
 ## v0.4.4
 
 - Windows: no more lag spike when opening the race tab for the first time.
