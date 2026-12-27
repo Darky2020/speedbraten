@@ -1117,7 +1117,7 @@
          mod::slice(); //NEW
  
 -        if(minimized && !recorder::isrecording()) //NEW !recorder::isrecording()
-+        if((minimized && !minimizedframes && !recorder::isrecording()) || !draw) //NEW !recorder::isrecording()
++        if((minimized && !minimizedframes && !recorder::isrecording() && !movierendering()) || !draw) //NEW !recorder::isrecording()
          {
 +            if(display) game::enddisplay();
              framebenchmark(); //NEW
@@ -3498,15 +3498,18 @@
          if(isconnected() && multiplayer(false) && !m_edit)
          {
              conoutf(CON_ERROR, "editing in multiplayer requires coop edit mode (1)");
-@@ -373,6 +385,7 @@
+@@ -373,7 +385,10 @@
  
      void edittoggled(bool on)
      {
 +        runtimeredittoggled(on);
          addmsg(N_EDITMODE, "ri", on ? 1 : 0);
++        // race servers stop counting a player's runs after edit mode until they take the server's map again
++        if(!on && onraceserver()) { conoutf("getting map..."); addmsg(N_GETMAP, "r"); }
          if(player1->state==CS_DEAD) deathstate(player1, true);
          else if(player1->state==CS_EDITING && player1->editstate==CS_DEAD) showscores(false);
-@@ -647,6 +660,9 @@
+         disablezoom();
+@@ -647,6 +662,9 @@
          }
          //NEW END
  
@@ -3516,7 +3519,7 @@
          if(multiplayer(false) && !m_mp(mode))
          {
              conoutf(CON_ERROR, "mode %s (%d) not supported in multiplayer", server::modename(gamemode), gamemode);
-@@ -657,10 +673,16 @@
+@@ -657,10 +675,16 @@
          nextmode = mode;
          mapstart = lastmillis; //NEW
          if(!demoplayback) gametimestamp = time(NULL); //NEW
@@ -3534,18 +3537,38 @@
          {
              emptymap(0, true, name);
              senditemstoserver = false;
-@@ -712,8 +734,9 @@
+@@ -709,25 +733,36 @@
+     ICOMMANDS("m_sp", "i", (int *mode), { int gamemode = *mode; intret(m_sp); });
+     ICOMMANDS("m_dmsp", "i", (int *mode), { int gamemode = *mode; intret(m_dmsp); });
+     ICOMMANDS("m_classicsp", "i", (int *mode), { int gamemode = *mode; intret(m_classicsp); });
++
++    // a map of the player's own while parked on a race server: back on the server first, which
++    // also gives back the server's mode
++    static void parkedmapchange(const char *name)
++    {
++        if(lifeparked && !inputreplaymap(name)) onlinelifeunpark();
++    }
  
      void changemap(const char *name, int mode) // request map change, server may ignore
      {
 -        if(!remote)
++        parkedmapchange(name);
 +        if(!remote && !lifesession)
          {
 +            if(hubfetchmap(name, mode)) return;
              server::forcemap(name, mode);
-             if(!isconnected()) localconnect();
+-            if(!isconnected()) localconnect();
++            // parked, the server's open connection counts as connected: the local game starts as offline
++            if(!isconnected() || (lifeparked && !connected)) localconnect();
          }
-@@ -727,7 +750,7 @@
+         else if(player1->state!=CS_SPECTATOR || player1->privilege) addmsg(N_MAPVOTE, "rsi", name, mode);
+     }
+     void changemap(const char *name)
+     {
++        parkedmapchange(name);
+         changemap(name, m_valid(nextmode) ? nextmode : (remote ? 0 : 1));
+     }
+     ICOMMAND(map, "s", (char *name), changemap(name));
  
      void forceintermission()
      {
@@ -3554,7 +3577,7 @@
          else addmsg(N_FORCEINTERMISSION, "r");
      }
  
-@@ -763,6 +786,7 @@
+@@ -763,6 +798,7 @@
  
      void edittrigger(const selinfo &sel, int op, int arg1, int arg2, int arg3, const VSlot *vs)
      {
@@ -3562,7 +3585,7 @@
          if(m_edit) switch(op)
          {
              case EDIT_FLIP:
-@@ -918,7 +942,7 @@
+@@ -918,7 +954,7 @@
      void pausegame(bool val)
      {
          if(!connected) return;
@@ -3571,7 +3594,7 @@
          else addmsg(N_PAUSEGAME, "ri", val ? 1 : 0);
      }
      ICOMMAND(pausegame, "i", (int *val), pausegame(*val > 0));
-@@ -929,29 +953,31 @@
+@@ -929,29 +965,31 @@
          else printvar(id, gamepaused ? 1 : 0); 
      });
  
@@ -3608,7 +3631,7 @@
      bool addmsg(int type, const char *fmt, ...)
      {
          if(!connected) return false;
-@@ -1002,17 +1028,7 @@
+@@ -1002,17 +1040,7 @@
          }
          int num = nums || numf ? 0 : numi, msgsize = server::msgsizelookup(type);
          if(msgsize && num!=msgsize) { fatal("inconsistent msg size for %d (%d != %d)", type, num, msgsize); }
@@ -3627,17 +3650,18 @@
          return true;
      }
  
-@@ -1044,6 +1060,9 @@
+@@ -1044,6 +1072,10 @@
  
      void gamedisconnect(bool cleanup)
      {
++        onlinelifeparkend();
 +        lifeend("disconnected");
 +        lifedropsent();
 +        if(!remote) inputdisconnect();
          if(remote) stopfollowing();
          ignores.setsize(0);
          connected = remote = false;
-@@ -1087,6 +1106,8 @@
+@@ -1087,6 +1119,8 @@
          extern void clearpings();
          clearpings();
          //NEW END
@@ -3646,7 +3670,7 @@
      }
  
      VARP(teamcolorchat, 0, 1, 1);
-@@ -1094,6 +1115,7 @@
+@@ -1094,6 +1128,7 @@
  
      void toserver(char *text) 
      { 
@@ -3654,7 +3678,7 @@
          conoutf(CON_CHAT, "%s:\f0 %s", chatcolorname(player1), text);
          extern void sendmessages();                     //NEW
          if(mod::bouncerserverhost.host) sendmessages(); //NEW
-@@ -1103,7 +1125,7 @@
+@@ -1103,7 +1138,7 @@
      }
      COMMANDN(say, toserver, "C");
  
@@ -3663,7 +3687,7 @@
      COMMAND(sayteam, "C");
  
      ICOMMAND(servcmd, "C", (char *cmd), addmsg(N_SERVCMD, "rs", cmd));
-@@ -1230,6 +1252,7 @@
+@@ -1230,6 +1265,7 @@
  
      void sendmessages()
      {
@@ -3671,7 +3695,7 @@
          packetbuf p(MAXTRANS);
          if(sendcrc)
          {
-@@ -1255,7 +1278,8 @@
+@@ -1255,7 +1291,8 @@
              messagereliable = false;
              messagecn = -1;
          }
@@ -3681,12 +3705,12 @@
          {
              putint(p, N_PING);
              putint(p, addping()); //NEW
-@@ -1300,6 +1324,15 @@
+@@ -1300,6 +1337,15 @@
          lastupdate = totalmillis;
          sendpositions();
          sendmessages();
 +        static int lastother = -1000;
-+        if(lifelocal && totalmillis - lastother >= 33)
++        if(lifelocal && !lifeparked && totalmillis - lastother >= 33)
 +        {
 +            lastother = totalmillis;
 +            lifeleave();
@@ -3697,7 +3721,7 @@
          flushclient();
      }
  
-@@ -1307,7 +1340,7 @@
+@@ -1307,7 +1353,7 @@
      {
          packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
          putint(p, N_CONNECT);
@@ -3706,7 +3730,7 @@
          putint(p, player1->playermodel);
          string hash = "";
          if(connectpass[0])
-@@ -1541,8 +1574,13 @@
+@@ -1541,8 +1587,13 @@
                  fullyconnected = true;      //NEW
                  rebindpingport();           //NEW
                  mod::extinfo::connect();    //NEW
@@ -3722,7 +3746,7 @@
                  break;
              }
  
-@@ -1563,7 +1601,7 @@
+@@ -1563,7 +1614,7 @@
  
              case N_GAMESPEED:
              {
@@ -3731,7 +3755,21 @@
                  fpsent *a = cn >= 0 ? getclient(cn) : NULL;
                  if(!demopacket || demogamespeed) gamespeed = val; //NEW  || demogamespeed
                  extern int slowmosp;
-@@ -1623,13 +1661,15 @@
+@@ -1582,9 +1633,12 @@
+             }
+ 
+             case N_SOUND:
++            {
+                 if(!d) return;
+-                playsound(getint(p), &d->o);
++                int snd = getint(p);
++                if(!parkedbeside()) playsound(snd, &d->o);
+                 break;
++            }
+ 
+             case N_TEXT:
+             {
+@@ -1623,13 +1677,15 @@
                  getstring(text, p);
                  filtertext(text, text, false);
                  fixmapname(text);
@@ -3749,7 +3787,7 @@
                  else senditemstoserver = false;
                  break;
              }
-@@ -1639,6 +1679,7 @@
+@@ -1639,6 +1695,7 @@
                  int cn = getint(p);
                  fpsent *d = cn==player1->clientnum ? player1 : newclient(cn);
                  if(!d) break;
@@ -3757,7 +3795,7 @@
                  if(d==player1)
                  {
                      if(editmode) toggleedit();
-@@ -1655,7 +1696,7 @@
+@@ -1655,7 +1712,7 @@
                  int n;
                  while((n = getint(p))>=0 && !p.overread())
                  {
@@ -3766,7 +3804,7 @@
                      getint(p); // type
                  }
                  break;
-@@ -1745,7 +1786,7 @@
+@@ -1745,7 +1802,7 @@
              {
                  if(d)
                  {
@@ -3775,7 +3813,7 @@
                      d->respawn();
                  }
                  parsestate(d, p);
-@@ -1761,6 +1802,15 @@
+@@ -1761,6 +1818,16 @@
                  int scn = getint(p);
                  fpsent *s = getclient(scn);
                  if(!s) { parsestate(NULL, p); break; }
@@ -3784,14 +3822,15 @@
 +                    static fpsent spawned;
 +                    parsestate(&spawned, p);
 +                    player1->lifesequence = spawned.lifesequence;
++                    if(parkedbeside()) { onlinelifeparkedspawn(spawned.lifesequence, spawned.gunselect); break; }
 +                    addmsg(N_SPAWN, "rcii", player1, player1->lifesequence, spawned.gunselect);
-+                    if(!lifesession) onlinelifestart(getclientmap(), gamemode);
++                    if(!lifesession && !parkedbeside()) onlinelifestart(getclientmap(), gamemode);
 +                    break;
 +                }
                  if(s->state==CS_DEAD && s->lastpain) saveragdoll(s);
                  if(s==player1)
                  {
-@@ -1775,7 +1825,9 @@
+@@ -1775,7 +1842,9 @@
                  {
                      showscores(false);
                      lasthit = 0;
@@ -3801,7 +3840,7 @@
                  if(cmode) cmode->respawned(s);
  				ai::spawned(s);
                  addmsg(N_SPAWN, "rcii", s, s->lifesequence, s->gunselect);
-@@ -1789,7 +1841,7 @@
+@@ -1789,7 +1858,7 @@
                  loopk(3) from[k] = getint(p)/DMF;
                  loopk(3) to[k] = getint(p)/DMF;
                  fpsent *s = getclient(scn);
@@ -3810,7 +3849,7 @@
                  if(gun>GUN_FIST && gun<=GUN_PISTOL && s->ammo[gun]) s->ammo[gun]--;
                  s->gunselect = clamp(gun, (int)GUN_FIST, (int)GUN_PISTOL);
                  s->gunwait = guns[s->gunselect].attackdelay;
-@@ -1804,7 +1856,7 @@
+@@ -1804,7 +1873,7 @@
              {
                  int ecn = getint(p), gun = getint(p), id = getint(p);
                  fpsent *e = getclient(ecn);
@@ -3819,7 +3858,7 @@
                  explodeeffects(gun, e, false, id);
                  break;
              }
-@@ -1817,7 +1869,7 @@
+@@ -1817,7 +1886,7 @@
                      health = getint(p);
                  fpsent *target = getclient(tcn),
                         *actor = getclient(acn);
@@ -3828,7 +3867,7 @@
                  target->armour = armour;
                  target->health = health;
                  if(actor != target && !isteam(actor->team, target->team)) actor->damagedealt += damage; //NEW
-@@ -1832,7 +1884,7 @@
+@@ -1832,7 +1901,7 @@
                  fpsent *target = getclient(tcn);
                  vec dir;
                  loopk(3) dir[k] = getint(p)/DNF;
@@ -3837,7 +3876,7 @@
                  break;
              }
  
-@@ -1842,6 +1894,7 @@
+@@ -1842,6 +1911,7 @@
                  fpsent *victim = getclient(vcn),
                         *actor = getclient(acn);
                  if(!actor) break;
@@ -3845,7 +3884,7 @@
                  actor->frags = frags;
                  if(m_teammode) setteaminfo(actor->team, tfrags);
                  extern int hidefrags;
-@@ -1851,6 +1904,8 @@
+@@ -1851,6 +1921,8 @@
                      particle_textcopy(actor->abovehead(), ds, PART_TEXT, 2000, 0x32FF64, 4.0f, -8);
                  }
                  if(!victim) break;
@@ -3854,7 +3893,7 @@
                  killed(victim, actor);
                  if(actor!=victim && isteam(actor->team, victim->team)) actor->teamkills++; //NEW
                  break;
-@@ -1891,6 +1946,13 @@
+@@ -1891,6 +1963,13 @@
                      int cn = getint(p);
                      if(p.overread() || cn<0) break;
                      fpsent *d = (cn == player1->clientnum ? player1 : newclient(cn));
@@ -3868,7 +3907,7 @@
                      parsestate(d, p, true);
                  }
                  break;
-@@ -1899,7 +1961,7 @@
+@@ -1899,7 +1978,7 @@
              case N_ITEMSPAWN:
              {
                  int i = getint(p);
@@ -3877,7 +3916,7 @@
                  entities::setspawn(i, true);
                  ai::itemspawned(i);
                  playsound(S_ITEMSPAWN, &entities::ents[i]->o, NULL, 0, 0, 0, -1, 0, 1500);
-@@ -1915,6 +1977,7 @@
+@@ -1915,6 +1994,7 @@
              case N_ITEMACC:            // server acknowledges that I picked up this item
              {
                  int i = getint(p), cn = getint(p);
@@ -3885,7 +3924,108 @@
                  if(cn >= 0)
                  {
                      fpsent *d = getclient(cn);
-@@ -2082,8 +2145,12 @@
+@@ -1929,7 +2009,7 @@
+                 int cn = getint(p), unpacklen = getint(p), packlen = getint(p);
+                 fpsent *d = getclient(cn);
+                 ucharbuf q = p.subbuf(max(packlen, 0));
+-                if(d) unpackeditinfo(d->edit, q.buf, q.maxlen, unpacklen);
++                if(d && !parkedbeside()) unpackeditinfo(d->edit, q.buf, q.maxlen, unpacklen);
+                 break;
+             }
+             case N_UNDO:
+@@ -1938,7 +2018,7 @@
+                 int cn = getint(p), unpacklen = getint(p), packlen = getint(p);
+                 fpsent *d = getclient(cn);
+                 ucharbuf q = p.subbuf(max(packlen, 0));
+-                if(d) unpackundo(q.buf, q.maxlen, unpacklen);
++                if(d && !parkedbeside()) unpackundo(q.buf, q.maxlen, unpacklen);
+                 break;
+             }
+ 
+@@ -1960,9 +2040,11 @@
+                 sel.grid = getint(p); sel.orient = getint(p);
+                 sel.cx = getint(p); sel.cxs = getint(p); sel.cy = getint(p), sel.cys = getint(p);
+                 sel.corner = getint(p);
++                // parked on a race server: the loaded map is a replay's, not the one being edited
++                bool valid = !parkedbeside() && sel.validate();
+                 switch(type)
+                 {
+-                    case N_EDITF: { int dir = getint(p), mode = getint(p); if(sel.validate()) mpeditface(dir, mode, sel, false); break; }
++                    case N_EDITF: { int dir = getint(p), mode = getint(p); if(valid) mpeditface(dir, mode, sel, false); break; }
+                     case N_EDITT:
+                     {
+                         int tex = getint(p),
+@@ -1971,14 +2053,14 @@
+                         int extra = lilswap(*(const ushort *)p.pad(2));
+                         if(p.remaining() < extra) return;
+                         ucharbuf ebuf = p.subbuf(extra);
+-                        if(sel.validate()) mpedittex(tex, allfaces, sel, ebuf);
++                        if(valid) mpedittex(tex, allfaces, sel, ebuf);
+                         break;
+                     }
+-                    case N_EDITM: { int mat = getint(p), filter = getint(p); if(sel.validate()) mpeditmat(mat, filter, sel, false); break; }
+-                    case N_FLIP: if(sel.validate()) mpflip(sel, false); break;
+-                    case N_COPY: if(d && sel.validate()) mpcopy(d->edit, sel, false); break;
+-                    case N_PASTE: if(d && sel.validate()) mppaste(d->edit, sel, false); break;
+-                    case N_ROTATE: { int dir = getint(p); if(sel.validate()) mprotate(dir, sel, false); break; }
++                    case N_EDITM: { int mat = getint(p), filter = getint(p); if(valid) mpeditmat(mat, filter, sel, false); break; }
++                    case N_FLIP: if(valid) mpflip(sel, false); break;
++                    case N_COPY: if(d && valid) mpcopy(d->edit, sel, false); break;
++                    case N_PASTE: if(d && valid) mppaste(d->edit, sel, false); break;
++                    case N_ROTATE: { int dir = getint(p); if(valid) mprotate(dir, sel, false); break; }
+                     case N_REPLACE:
+                     {
+                         int oldtex = getint(p),
+@@ -1988,10 +2070,10 @@
+                         int extra = lilswap(*(const ushort *)p.pad(2));
+                         if(p.remaining() < extra) return;
+                         ucharbuf ebuf = p.subbuf(extra);
+-                        if(sel.validate()) mpreplacetex(oldtex, newtex, insel>0, sel, ebuf);
++                        if(valid) mpreplacetex(oldtex, newtex, insel>0, sel, ebuf);
+                         break;
+                     }
+-                    case N_DELCUBE: if(sel.validate()) mpdelcube(sel, false); break;
++                    case N_DELCUBE: if(valid) mpdelcube(sel, false); break;
+                     case N_EDITVSLOT:
+                     {
+                         int delta = getint(p),
+@@ -2000,7 +2082,7 @@
+                         int extra = lilswap(*(const ushort *)p.pad(2));
+                         if(p.remaining() < extra) return;
+                         ucharbuf ebuf = p.subbuf(extra);
+-                        if(sel.validate()) mpeditvslot(delta, allfaces, sel, ebuf);
++                        if(valid) mpeditvslot(delta, allfaces, sel, ebuf);
+                         break;
+                     }
+                 }
+@@ -2010,7 +2092,7 @@
+             {
+                 if(!d) return;
+                 conoutf("%s remipped", colorname(d));
+-                mpremip(false);
++                if(!parkedbeside()) mpremip(false);
+                 break;
+             }
+             case N_EDITENT:            // coop edit of ent
+@@ -2021,7 +2103,7 @@
+                 int type = getint(p);
+                 int attr1 = getint(p), attr2 = getint(p), attr3 = getint(p), attr4 = getint(p), attr5 = getint(p);
+ 
+-                mpeditent(i, vec(x, y, z), type, attr1, attr2, attr3, attr4, attr5, false);
++                if(!parkedbeside()) mpeditent(i, vec(x, y, z), type, attr1, attr2, attr3, attr4, attr5, false);
+                 break;
+             }
+             case N_EDITVAR:
+@@ -2031,7 +2113,7 @@
+                 getstring(text, p);
+                 string name;
+                 filtertext(name, text, false);
+-                ident *id = getident(name);
++                ident *id = parkedbeside() ? NULL : getident(name);
+                 switch(type)
+                 {
+                     case ID_VAR:
+@@ -2082,8 +2164,12 @@
                  break;
  
              case N_TIMEUP:
@@ -3893,13 +4033,18 @@
 +            {
 +                int secs = getint(p);
 +                if(secs <= 0 && remote) lifeend("intermission");
-+                timeupdate(secs);
++                if(!parkedbeside()) timeupdate(secs);
                  break;
 +            }
  
              case N_SERVMSG:
              {
-@@ -2206,6 +2273,7 @@
+@@ -2202,10 +2288,12 @@
+                 }
+                 else s = newclient(sn);
+                 if(!s) return;
++                if(s==player1 && parkedbeside()) { onlinelifeparkedspectator(val != 0); break; }
+                 if(val)
                  {
                      if(s==player1)
                      {
@@ -3907,7 +4052,7 @@
                          if(editmode) toggleedit();
                          if(s->state==CS_DEAD) showscores(false);
                          disablezoom();
-@@ -2233,6 +2301,13 @@
+@@ -2233,6 +2321,13 @@
                  if(!w) return;
                  static string teamold; copystring(teamold, w->team); //NEW
                  filtertext(w->team, text, false, false, MAXTEAMLEN);
@@ -3921,15 +4066,33 @@
                  static const char * const fmt[2] = { "%s switched to team %s", "%s forced to team %s"};
                  if(reason >= 0 && size_t(reason) < sizeof(fmt)/sizeof(fmt[0]))
                      conoutf(fmt[reason], colorname(w), w->team);
-@@ -2378,6 +2453,7 @@
+@@ -2250,6 +2345,7 @@
+             case N_ANNOUNCE:
+             {
+                 int t = getint(p);
++                if(parkedbeside()) break;
+                 if     (t==I_QUAD)  { playsound(S_V_QUAD10, NULL, NULL, 0, 0, 0, -1, 0, 3000);  conoutf(CON_GAMEINFO, "\f2quad damage will spawn in 10 seconds!"); }
+                 else if(t==I_BOOST) { playsound(S_V_BOOST10, NULL, NULL, 0, 0, 0, -1, 0, 3000); conoutf(CON_GAMEINFO, "\f2health boost will spawn in 10 seconds!"); }
+                 break;
+@@ -2258,6 +2354,7 @@
+             case N_NEWMAP:
+             {
+                 int size = getint(p);
++                if(parkedbeside()) break;
+                 if(size>=0) emptymap(size, true, NULL);
+                 else enlargemap(true);
+                 if(d && d!=player1)
+@@ -2377,7 +2474,8 @@
+ 
              case N_SENDMAP:
              {
-                 if(!m_edit) return;
+-                if(!m_edit) return;
++                if(!m_edit || parkedbeside()) return;
 +                if(remote) { lifeend("the server sent its map"); lifedropsent(); }
                  //if(game::demoplayback) return; //NEW (fix for commented case N_DEMOPACKET)
                  string oldname;
                  copystring(oldname, getclientmap());
-@@ -2391,7 +2467,9 @@
+@@ -2391,7 +2489,9 @@
                  delete map;
                  if(load_world(mname, oldname[0] ? oldname : NULL))
                      entities::spawnitems(true);
