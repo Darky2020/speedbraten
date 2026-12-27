@@ -3813,24 +3813,25 @@
                      d->respawn();
                  }
                  parsestate(d, p);
-@@ -1761,6 +1818,16 @@
+@@ -1761,6 +1818,17 @@
                  int scn = getint(p);
                  fpsent *s = getclient(scn);
                  if(!s) { parsestate(NULL, p); break; }
-+                if(s==player1 && (lifebeside() || lifewanted(getclientmap(), gamemode)))
++                bool spawnpending = s==player1 && onlinelifespawnpending();
++                if(s==player1 && (spawnpending || lifebeside() || lifewanted(getclientmap(), gamemode)))
 +                {
 +                    static fpsent spawned;
 +                    parsestate(&spawned, p);
 +                    player1->lifesequence = spawned.lifesequence;
 +                    if(parkedbeside()) { onlinelifeparkedspawn(spawned.lifesequence, spawned.gunselect); break; }
 +                    addmsg(N_SPAWN, "rcii", player1, player1->lifesequence, spawned.gunselect);
-+                    if(!lifesession && !parkedbeside()) onlinelifestart(getclientmap(), gamemode);
++                    if(!lifesession && !parkedbeside() && !spawnpending) onlinelifestart(getclientmap(), gamemode);
 +                    break;
 +                }
                  if(s->state==CS_DEAD && s->lastpain) saveragdoll(s);
                  if(s==player1)
                  {
-@@ -1775,7 +1842,9 @@
+@@ -1775,7 +1843,9 @@
                  {
                      showscores(false);
                      lasthit = 0;
@@ -3840,7 +3841,7 @@
                  if(cmode) cmode->respawned(s);
  				ai::spawned(s);
                  addmsg(N_SPAWN, "rcii", s, s->lifesequence, s->gunselect);
-@@ -1789,7 +1858,7 @@
+@@ -1789,7 +1859,7 @@
                  loopk(3) from[k] = getint(p)/DMF;
                  loopk(3) to[k] = getint(p)/DMF;
                  fpsent *s = getclient(scn);
@@ -3849,7 +3850,7 @@
                  if(gun>GUN_FIST && gun<=GUN_PISTOL && s->ammo[gun]) s->ammo[gun]--;
                  s->gunselect = clamp(gun, (int)GUN_FIST, (int)GUN_PISTOL);
                  s->gunwait = guns[s->gunselect].attackdelay;
-@@ -1804,7 +1873,7 @@
+@@ -1804,7 +1874,7 @@
              {
                  int ecn = getint(p), gun = getint(p), id = getint(p);
                  fpsent *e = getclient(ecn);
@@ -3858,7 +3859,7 @@
                  explodeeffects(gun, e, false, id);
                  break;
              }
-@@ -1817,7 +1886,7 @@
+@@ -1817,7 +1887,7 @@
                      health = getint(p);
                  fpsent *target = getclient(tcn),
                         *actor = getclient(acn);
@@ -3867,7 +3868,7 @@
                  target->armour = armour;
                  target->health = health;
                  if(actor != target && !isteam(actor->team, target->team)) actor->damagedealt += damage; //NEW
-@@ -1832,7 +1901,7 @@
+@@ -1832,7 +1902,7 @@
                  fpsent *target = getclient(tcn);
                  vec dir;
                  loopk(3) dir[k] = getint(p)/DNF;
@@ -3876,7 +3877,7 @@
                  break;
              }
  
-@@ -1842,6 +1911,7 @@
+@@ -1842,6 +1912,7 @@
                  fpsent *victim = getclient(vcn),
                         *actor = getclient(acn);
                  if(!actor) break;
@@ -3884,7 +3885,7 @@
                  actor->frags = frags;
                  if(m_teammode) setteaminfo(actor->team, tfrags);
                  extern int hidefrags;
-@@ -1851,6 +1921,8 @@
+@@ -1851,6 +1922,8 @@
                      particle_textcopy(actor->abovehead(), ds, PART_TEXT, 2000, 0x32FF64, 4.0f, -8);
                  }
                  if(!victim) break;
@@ -3893,7 +3894,7 @@
                  killed(victim, actor);
                  if(actor!=victim && isteam(actor->team, victim->team)) actor->teamkills++; //NEW
                  break;
-@@ -1891,6 +1963,13 @@
+@@ -1891,6 +1964,13 @@
                      int cn = getint(p);
                      if(p.overread() || cn<0) break;
                      fpsent *d = (cn == player1->clientnum ? player1 : newclient(cn));
@@ -3907,7 +3908,7 @@
                      parsestate(d, p, true);
                  }
                  break;
-@@ -1899,7 +1978,7 @@
+@@ -1899,7 +1979,7 @@
              case N_ITEMSPAWN:
              {
                  int i = getint(p);
@@ -3916,7 +3917,7 @@
                  entities::setspawn(i, true);
                  ai::itemspawned(i);
                  playsound(S_ITEMSPAWN, &entities::ents[i]->o, NULL, 0, 0, 0, -1, 0, 1500);
-@@ -1915,6 +1994,7 @@
+@@ -1915,6 +1995,7 @@
              case N_ITEMACC:            // server acknowledges that I picked up this item
              {
                  int i = getint(p), cn = getint(p);
@@ -3924,7 +3925,7 @@
                  if(cn >= 0)
                  {
                      fpsent *d = getclient(cn);
-@@ -1929,7 +2009,7 @@
+@@ -1929,7 +2010,7 @@
                  int cn = getint(p), unpacklen = getint(p), packlen = getint(p);
                  fpsent *d = getclient(cn);
                  ucharbuf q = p.subbuf(max(packlen, 0));
@@ -3933,7 +3934,7 @@
                  break;
              }
              case N_UNDO:
-@@ -1938,7 +2018,7 @@
+@@ -1938,7 +2019,7 @@
                  int cn = getint(p), unpacklen = getint(p), packlen = getint(p);
                  fpsent *d = getclient(cn);
                  ucharbuf q = p.subbuf(max(packlen, 0));
@@ -3942,7 +3943,7 @@
                  break;
              }
  
-@@ -1960,9 +2040,11 @@
+@@ -1960,9 +2041,11 @@
                  sel.grid = getint(p); sel.orient = getint(p);
                  sel.cx = getint(p); sel.cxs = getint(p); sel.cy = getint(p), sel.cys = getint(p);
                  sel.corner = getint(p);
@@ -3955,7 +3956,7 @@
                      case N_EDITT:
                      {
                          int tex = getint(p),
-@@ -1971,14 +2053,14 @@
+@@ -1971,14 +2054,14 @@
                          int extra = lilswap(*(const ushort *)p.pad(2));
                          if(p.remaining() < extra) return;
                          ucharbuf ebuf = p.subbuf(extra);
@@ -3976,7 +3977,7 @@
                      case N_REPLACE:
                      {
                          int oldtex = getint(p),
-@@ -1988,10 +2070,10 @@
+@@ -1988,10 +2071,10 @@
                          int extra = lilswap(*(const ushort *)p.pad(2));
                          if(p.remaining() < extra) return;
                          ucharbuf ebuf = p.subbuf(extra);
@@ -3989,7 +3990,7 @@
                      case N_EDITVSLOT:
                      {
                          int delta = getint(p),
-@@ -2000,7 +2082,7 @@
+@@ -2000,7 +2083,7 @@
                          int extra = lilswap(*(const ushort *)p.pad(2));
                          if(p.remaining() < extra) return;
                          ucharbuf ebuf = p.subbuf(extra);
@@ -3998,7 +3999,7 @@
                          break;
                      }
                  }
-@@ -2010,7 +2092,7 @@
+@@ -2010,7 +2093,7 @@
              {
                  if(!d) return;
                  conoutf("%s remipped", colorname(d));
@@ -4007,7 +4008,7 @@
                  break;
              }
              case N_EDITENT:            // coop edit of ent
-@@ -2021,7 +2103,7 @@
+@@ -2021,7 +2104,7 @@
                  int type = getint(p);
                  int attr1 = getint(p), attr2 = getint(p), attr3 = getint(p), attr4 = getint(p), attr5 = getint(p);
  
@@ -4016,7 +4017,7 @@
                  break;
              }
              case N_EDITVAR:
-@@ -2031,7 +2113,7 @@
+@@ -2031,7 +2114,7 @@
                  getstring(text, p);
                  string name;
                  filtertext(name, text, false);
@@ -4025,7 +4026,7 @@
                  switch(type)
                  {
                      case ID_VAR:
-@@ -2082,8 +2164,12 @@
+@@ -2082,8 +2165,12 @@
                  break;
  
              case N_TIMEUP:
@@ -4039,7 +4040,7 @@
  
              case N_SERVMSG:
              {
-@@ -2202,10 +2288,12 @@
+@@ -2202,10 +2289,12 @@
                  }
                  else s = newclient(sn);
                  if(!s) return;
@@ -4052,7 +4053,7 @@
                          if(editmode) toggleedit();
                          if(s->state==CS_DEAD) showscores(false);
                          disablezoom();
-@@ -2233,6 +2321,13 @@
+@@ -2233,6 +2322,13 @@
                  if(!w) return;
                  static string teamold; copystring(teamold, w->team); //NEW
                  filtertext(w->team, text, false, false, MAXTEAMLEN);
@@ -4066,7 +4067,7 @@
                  static const char * const fmt[2] = { "%s switched to team %s", "%s forced to team %s"};
                  if(reason >= 0 && size_t(reason) < sizeof(fmt)/sizeof(fmt[0]))
                      conoutf(fmt[reason], colorname(w), w->team);
-@@ -2250,6 +2345,7 @@
+@@ -2250,6 +2346,7 @@
              case N_ANNOUNCE:
              {
                  int t = getint(p);
@@ -4074,7 +4075,7 @@
                  if     (t==I_QUAD)  { playsound(S_V_QUAD10, NULL, NULL, 0, 0, 0, -1, 0, 3000);  conoutf(CON_GAMEINFO, "\f2quad damage will spawn in 10 seconds!"); }
                  else if(t==I_BOOST) { playsound(S_V_BOOST10, NULL, NULL, 0, 0, 0, -1, 0, 3000); conoutf(CON_GAMEINFO, "\f2health boost will spawn in 10 seconds!"); }
                  break;
-@@ -2258,6 +2354,7 @@
+@@ -2258,6 +2355,7 @@
              case N_NEWMAP:
              {
                  int size = getint(p);
@@ -4082,7 +4083,7 @@
                  if(size>=0) emptymap(size, true, NULL);
                  else enlargemap(true);
                  if(d && d!=player1)
-@@ -2377,7 +2474,8 @@
+@@ -2377,7 +2475,8 @@
  
              case N_SENDMAP:
              {
@@ -4092,7 +4093,7 @@
                  //if(game::demoplayback) return; //NEW (fix for commented case N_DEMOPACKET)
                  string oldname;
                  copystring(oldname, getclientmap());
-@@ -2391,7 +2489,9 @@
+@@ -2391,7 +2490,9 @@
                  delete map;
                  if(load_world(mname, oldname[0] ? oldname : NULL))
                      entities::spawnitems(true);

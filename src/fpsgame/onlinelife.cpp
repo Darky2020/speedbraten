@@ -223,17 +223,26 @@ namespace game
     }
 
     // The real server can drop a spawn request (one in the same packet as the suicide, which it applies later;
-    // one while the player's grenade flies), and the life, already alive, would never ask again.
+    // one while the player's grenade flies), and the life, already alive, would never ask again. The asking goes
+    // on after the life ends: a player alive here and dead on the server would have every suicide and death
+    // ignored there.
     void onlinelifespawncheck()
     {
-        if(!lifelocal || lifeparked || serverdeadsince < 0 || player1->state != CS_ALIVE) return;
+        if(serverdeadsince < 0 || lifeparked) return;
+        if(!ongameserver()) { serverdeadsince = -1; return; }
+        if(player1->state != CS_ALIVE) return;
         if(totalmillis - serverdeadsince < 500 || totalmillis - lastspawnretry < 500) return;
         lastspawnretry = totalmillis;
+        if(!lifelocal) { addmsg(N_TRYSPAWN, "rc", player1); return; }
         uchar buf[8];
         ucharbuf p(buf, sizeof(buf));
         putint(p, N_TRYSPAWN);
         lifetellserver(buf, p.length());
     }
+
+    // the server's spawn answers one of those requests outside a life: it is confirmed, and the player stays
+    // as they are here
+    bool onlinelifespawnpending() { return serverdeadsince >= 0 && !lifesession && !lifeparked && player1->state == CS_ALIVE; }
 
     // A life loads the map from the player's own file, which must be the world the server
     // plays: none when the file is missing or the world is one the server sent.
@@ -329,7 +338,6 @@ namespace game
         offrecordlife = -1;
         offrecordwarned = false;
         suicidesechoing = 0;
-        serverdeadsince = -1;
         lifesession = true;
         int clockbefore = lastmillis;
         lifeenter();
@@ -471,6 +479,7 @@ namespace game
             return true;
         }
         if(!remote) return false;
+        serverdeadsince = -1;
         lifeend("the map changed");
         lifeworldsent = false;
         lifedropsent();

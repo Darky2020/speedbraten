@@ -1629,14 +1629,15 @@ namespace game
                 int scn = getint(p);
                 fpsent *s = getclient(scn);
                 if(!s) { parsestate(NULL, p); break; }
-                if(s==player1 && (lifebeside() || lifewanted(getclientmap(), gamemode)))
+                bool spawnpending = s==player1 && onlinelifespawnpending();
+                if(s==player1 && (spawnpending || lifebeside() || lifewanted(getclientmap(), gamemode)))
                 {
                     static fpsent spawned;
                     parsestate(&spawned, p);
                     player1->lifesequence = spawned.lifesequence;
                     if(parkedbeside()) { onlinelifeparkedspawn(spawned.lifesequence, spawned.gunselect); break; }
                     addmsg(N_SPAWN, "rcii", player1, player1->lifesequence, spawned.gunselect);
-                    if(!lifesession && !parkedbeside()) onlinelifestart(getclientmap(), gamemode);
+                    if(!lifesession && !parkedbeside() && !spawnpending) onlinelifestart(getclientmap(), gamemode);
                     break;
                 }
                 if(s->state==CS_DEAD && s->lastpain) saveragdoll(s);

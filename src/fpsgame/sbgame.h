@@ -201,6 +201,7 @@ extern void onlinelifeteleport(fpsent *d, int tp, int td);
 extern void onlinelifejumppad(fpsent *d, int jp);
 extern void onlinelifegrenadegone(fpsent *owner, int id);
 extern void onlinelifespawncheck();
+extern bool onlinelifespawnpending();
 extern bool onlinelifehidepos();
 extern const char *hubserverlabel(const ENetAddress &a);
 extern bool hubjoiningtospectate();
