@@ -2,7 +2,8 @@
 // is the default set, splits/<map>_<kind>@<set>.cfg the others (per file, the player's own in the
 // home dir wins over the one in the override dir). A split fires once per run, in any order:
 // entering a zone, picking up or using a given entity, a cubescript condition turning true, or a
-// map script calling splithere. Split times are run timer ticks. Every set records its times each
+// map script calling splithere. A split may have several triggers (definitions sharing its name);
+// the first to happen fires it. Split times are run timer ticks. Every set records its times each
 // run; the HUD shows the chosen set's, compared with the PB run's splits and the best time of each
 // segment of that set.
 
@@ -67,10 +68,12 @@ namespace game
         return -1;
     }
 
+    // another trigger of the split with that name, kept beside its others
     static splitdef &adddef(const char *name, int type)
     {
-        int i = finddef(name);
-        splitdef &d = i >= 0 ? defs[i] : defs.add();
+        int at = defs.length();
+        loopvrev(defs) if(!strcmp(defs[i].name, name)) { at = i + 1; break; }
+        splitdef &d = defs.insert(at, splitdef());
         copystring(d.name, name);
         d.type = type;
         d.ent = -1;
@@ -226,12 +229,11 @@ namespace game
     }
     ICOMMAND(splitsave, "", (), savechosenset());
 
-    // editing: a zone from the selection, the item or teleport under the cursor, a script split
-    // the edit tools never replace an existing split
+    // editing: a zone from the selection, the item or teleport under the cursor, a script split;
+    // an existing split's name adds a trigger to it
     static bool newsplitname(const char *cmd, const char *name)
     {
         if(!name[0]) { conoutf(CON_ERROR, "%s: give the split a name", cmd); return false; }
-        if(finddef(name) >= 0) { conoutf(CON_ERROR, "%s: a split named %s exists; rename or delete it first", cmd, name); return false; }
         return true;
     }
 
@@ -393,7 +395,23 @@ namespace game
         unsaved = 0;
     });
     ICOMMAND(splitremove, "i", (int *i), { if(defs.inrange(*i)) { defs.remove(*i); unsaved++; } });
-    ICOMMAND(splitrename, "is", (int *i, char *name), { if(defs.inrange(*i) && name[0] && finddef(name) < 0) { copystring(defs[*i].name, name); unsaved++; } });
+    // renames every trigger of row i's split; a name in use joins the two splits
+    static void splitrename(int i, const char *name)
+    {
+        if(!defs.inrange(i) || !name[0] || !strcmp(defs[i].name, name)) return;
+        string old;
+        copystring(old, defs[i].name);
+        vector<splitdef> moved;
+        loopvrev(defs) if(!strcmp(defs[i].name, old)) moved.insert(0, defs.remove(i));
+        loopv(moved)
+        {
+            splitdef &d = adddef(name, moved[i].type);
+            d = moved[i];
+            copystring(d.name, name);
+        }
+        unsaved++;
+    }
+    ICOMMAND(splitrename, "is", (int *i, char *name), splitrename(*i, name));
     ICOMMAND(splitcount, "", (), intret(defs.length()));
     ICOMMAND(splitfield, "is", (int *i, char *field),
     {
@@ -421,8 +439,9 @@ namespace game
 
     static bool hasfired(int set, int def)
     {
+        const vector<splitdef> &ds = setdefs(set);
         const vector<splithit> &hs = sethits(set);
-        loopv(hs) if(hs[i].def == def) return true;
+        loopv(hs) if(ds.inrange(hs[i].def) && !strcmp(ds[hs[i].def].name, ds[def].name)) return true;
         return false;
     }
 
@@ -581,9 +600,12 @@ namespace game
                 else if(insidebox(b, d.lo, d.hi)) { tick = samples[j].tick; break; }
             }
             if(tick < 0) continue;
-            splittime &t = ghostsplits.add();
-            copystring(t.name, d.name);
-            t.tick = tick;
+            splittime *t = NULL;
+            loopvj(ghostsplits) if(!strcmp(ghostsplits[j].name, d.name)) t = &ghostsplits[j];
+            if(t) { t->tick = min(t->tick, tick); continue; }
+            t = &ghostsplits.add();
+            copystring(t->name, d.name);
+            t->tick = tick;
         }
     }
 
@@ -1077,15 +1099,17 @@ namespace game
             off = sbui::scroll(61, view, defs.length()*rowh);
             sbui::beginclip(view);
             hoverdef = -1;
+            int number = 0;
             loopv(defs)
             {
+                if(!i || strcmp(defs[i-1].name, defs[i].name)) number++;
                 float y = view.y + i*rowh - off;
                 if(y + rowh < view.y || y > view.y + view.h) continue;
                 box row(view.x, y, view.w - (defs.length()*rowh > view.h ? pt(12) : 0), rowh - pt(4));
                 if(sbui::hovered(row)) hoverdef = i;
                 sbui::fill(row, hoverdef == i ? CONTROLHOVER : i&1 ? CARD : ROWSHADE, 255, pt(8));
                 if(hoverdef == i) sbui::outline(row, max(pt(1), 1.0f), PINK, 255, pt(8));
-                defformatstring(n, "%d", i + 1);
+                defformatstring(n, "%d", number);
                 float bw = max(sbui::textwidth(n, pt(12)) + pt(10), pt(22));
                 sbui::fill(box(row.x + pt(8), y + pt(7), bw, pt(22)), CONTROLHOVER, 255, pt(6));
                 sbui::text(n, row.x + pt(8) + (bw - sbui::textwidth(n, pt(12)))/2, y + pt(10), pt(12), TEXT);
