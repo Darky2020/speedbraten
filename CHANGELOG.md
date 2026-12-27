@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.4
+
+- Windows: no more lag spike when opening the race tab for the first time.
+- Race servers: players you spectated no longer stay frozen in place once you play.
+- Picking a race start in the world shows "left click a race start" under the crosshair.
+
 ## v0.4.3
 
 - Race start window: pick the race start with < and >, or click one in the world.
