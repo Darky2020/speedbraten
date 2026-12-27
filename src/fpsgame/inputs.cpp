@@ -2541,7 +2541,7 @@ namespace game
     });
 
     // small text under the crosshair: the hold after a load, an armed run reset, a splice in a
-    // replay
+    // replay, picking a race start
     void drawinputtimers(int w, int h)
     {
         string buf = "";
@@ -2550,6 +2550,7 @@ namespace game
             formatstring(buf, "resetting in %.1f s", max(speedrunresetidle - (curtick - resetarmtick)*SIMTICK, 0)/1000.0f);
         else if(spawncountdown(buf)) {}
         else if(splicetextuntil && totalmillis - splicetextuntil < 0) copystring(buf, "splice");
+        else if(racestartpicking()) copystring(buf, "left click a race start");
         drawreplayview(w, h);
         drawlegacydemo(w, h);
         drawreplayinputs(w, h);

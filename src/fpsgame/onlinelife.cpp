@@ -323,6 +323,9 @@ namespace game
         o.lastping = 0;
         o.connected = o.remote = o.gamepaused = o.sendcrc = o.senditemstoserver = false;
         if(!listedserver(lifeserver)) lifeserver[0] = '\0';
+        // the server's players show again with their next position: one that stopped sending (or a
+        // spectated one the camera was on) is not left standing where it was last seen
+        loopv(players) if(players[i] != player1 && (players[i]->state == CS_ALIVE || players[i]->state == CS_LAGGED)) players[i]->state = CS_SPAWNING;
         offrecordlife = -1;
         offrecordwarned = false;
         suicidesechoing = 0;

@@ -8,6 +8,10 @@
 #include "replayio.h"
 #include "hubproto.h"
 #include "blake3.h"
+#ifndef WIN32
+#include <dirent.h>
+#include <sys/stat.h>
+#endif
 
 extern bool findhubmapsfirst;
 extern int naturalsort(const char *a, const char *b);
@@ -644,8 +648,57 @@ namespace game
     // screen asks for the missing pictures every frame, and opening every file each time is slow.
     static vector<int> localthumbsizes;
 
+    // all the sizes from one listing of the pictures' folder: opening hundreds of files at once stalls
+    // where a virus scanner checks every open. Names are compared in lower case, as Windows and macOS
+    // find files.
+    static void readthumbsizes()
+    {
+        vector<char *> names;
+        vector<int> sizes;
+        defformatstring(dir, "%shubmaps%cpackages%cbase", homedir, PATHDIV, PATHDIV);
+#ifdef WIN32
+        defformatstring(pattern, "%s\\*.jpg", dir);
+        WIN32_FIND_DATA fd;
+        HANDLE find = FindFirstFile(pattern, &fd);
+        if(find != INVALID_HANDLE_VALUE)
+        {
+            do { names.add(newstring(fd.cFileName)); sizes.add(int(fd.nFileSizeLow)); } while(FindNextFile(find, &fd));
+            FindClose(find);
+        }
+#else
+        if(DIR *d = opendir(dir))
+        {
+            while(struct dirent *de = readdir(d))
+            {
+                size_t len = strlen(de->d_name);
+                if(len < 5 || strcasecmp(de->d_name + len - 4, ".jpg")) continue;
+                defformatstring(file, "%s/%s", dir, de->d_name);
+                struct stat st;
+                if(stat(file, &st) == 0) { names.add(newstring(de->d_name)); sizes.add(int(st.st_size)); }
+            }
+            closedir(d);
+        }
+#endif
+        hashtable<const char *, int> bysize;
+        loopv(names)
+        {
+            for(char *c = names[i]; *c; c++) *c = tolower(*c);
+            bysize[names[i]] = sizes[i];
+        }
+        localthumbsizes.setsize(0);
+        loopv(racemaps)
+        {
+            defformatstring(name, "%s.jpg", racemaps[i]);
+            for(char *c = name; *c; c++) *c = tolower(*c);
+            int *size = bysize.access(name);
+            localthumbsizes.add(size ? *size : 0);
+        }
+        names.deletearrays();
+    }
+
     static int localthumbsize(int i)
     {
+        if(localthumbsizes.empty() && racemaps.length()) readthumbsizes();
         while(localthumbsizes.length() <= i) localthumbsizes.add(-1);
         if(localthumbsizes[i] < 0)
         {
