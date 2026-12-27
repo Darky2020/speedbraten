@@ -230,6 +230,22 @@ func TestFeedPlayingOnServer(t *testing.T) {
 	if len(posts) != 2 || posts[0] != want[0] || posts[1] != want[1] {
 		t.Fatalf("posts %q, want %q", posts, want)
 	}
+
+	// players on the same map of the same server share one line, with no lobby
+	c := f.connect(newKey(), "3.3.3.3", "carol")
+	b.statuskind("jungle_race-ie", 1, "race")
+	c.server("1.2.3.4", 28785, 5)
+	c.statuskind("jungle_race-ie", 1, "race")
+	f.waitMap("bob", "jungle_race-ie")
+	f.waitMap("carol", "jungle_race-ie")
+	f.waitServer("carol")
+	feed.take()
+	f.clock.add(FeedPlayAfter)
+	f.h.FeedTick()
+	posts = feed.take()
+	if len(posts) != 1 || posts[0] != `🏁 bob and carol are playing jungle\_race\-ie (race, coop edit) on speedyruns race 1 with alice` {
+		t.Fatalf("same server: %q", posts)
+	}
 }
 
 // waitServer waits until the hub has the named player on a listed server

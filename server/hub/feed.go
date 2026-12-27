@@ -20,7 +20,7 @@ var (
 	// a player who comes back within FeedRejoin of leaving was never gone, as far as the feed says
 	FeedRejoin = time.Minute
 	// a player's map is posted once they have stayed on it this long
-	FeedPlayAfter = 30 * time.Second
+	FeedPlayAfter = 2 * time.Minute
 	// a player back on a map they were posted playing within this long isn't posted again
 	FeedReplay = 10 * time.Minute
 )
@@ -97,7 +97,7 @@ func samePlay(a, b *player) bool {
 }
 
 // feedPlaying posts who has stayed on a map for FeedPlayAfter, one line for lobby members on the
-// same map. Runs with h.mu held.
+// same map and for players on the same map of the same listed server. Runs with h.mu held.
 func (h *Hub) feedPlaying(now time.Time) {
 	if h.feed.played == nil {
 		h.feed.played = map[string]time.Time{}
@@ -118,16 +118,27 @@ func (h *Hub) feedPlaying(now time.Time) {
 		if p.playPosted {
 			continue
 		}
-		group, with := []*player{p}, []*player{}
+		var near []*player
 		if l := p.lobby; l != nil && !p.watching {
-			for _, m := range l.members {
-				switch {
-				case m == p || m.name == "" || m.state == StateMenu || !feedable(m) || !samePlay(m, p):
-				case m.playPosted:
-					with = append(with, m)
-				default:
-					group = append(group, m)
+			near = append(near, l.members...)
+		}
+		if p.server != nil {
+			for _, m := range h.players {
+				if m.server != nil {
+					near = append(near, m)
 				}
+			}
+		}
+		sort.Slice(near, func(i, j int) bool { return near[i].id < near[j].id })
+		group, with := []*player{p}, []*player{}
+		for i, m := range near {
+			switch {
+			case i > 0 && near[i-1] == m:
+			case m == p || m.name == "" || m.state == StateMenu || !feedable(m) || !samePlay(m, p):
+			case m.playPosted:
+				with = append(with, m)
+			default:
+				group = append(group, m)
 			}
 		}
 		var names []string
