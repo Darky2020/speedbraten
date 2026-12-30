@@ -314,18 +314,6 @@ namespace game
     // what every row held when the screens were opened, for undo
     static char *opened[NUMROWS][2];
 
-    // a variable the settings screen shows as a setting
-    bool settingsrowvar(const char *name)
-    {
-        loopi(NUMROWS)
-        {
-            const settingrow &r = rows[i];
-            if(r.type1 != C_KEYS && r.type1 != C_BUTTON && r.type1 != C_SPECIAL && r.name1 && !strcmp(r.name1, name)) return true;
-            if(r.type2 && r.type2 != C_KEYS && r.type2 != C_BUTTON && r.name2 && !strcmp(r.name2, name)) return true;
-        }
-        return false;
-    }
-
     // "section: label" of the row that sets var, else NULL; toggle: the row is an on/off switch
     const char *settingsrowlabel(const char *var, bool &toggle)
     {

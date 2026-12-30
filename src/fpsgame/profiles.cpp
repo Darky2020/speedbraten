@@ -12,7 +12,6 @@ extern void writebinds(stream *f);
 
 namespace game
 {
-    extern bool settingsrowvar(const char *name);
     extern const char *settingsrowlabel(const char *var, bool &toggle);
     extern const char *settingsbindlabel(const char *action);
 
@@ -48,23 +47,28 @@ namespace game
         return -1;
     }
 
-    // speedbraten's own settings set by command rather than from the settings screen
-    static const char * const commandsettings[] =
+    // persistent variables that keep state rather than settings: the active profile, list filters and sorts,
+    // map grids, loadout picks, a map's race playerstart, the last server, the last version run and the
+    // hub and witness keys learned on first contact; names a client doesn't have are skipped
+    static const char * const statevars[] =
     {
-        "crosshaircolor", "crosshairreloadfade", "namesabovehead", "fullconalpha", "chathighlightsound", "logtime",
-        "splitlog", "minimizedframes", "trailcolorchaingun", "trailcolorgrenadelauncher", "trailcolorpistol",
-        "trailcolorrifle", "trailcolorrocketlauncher", "trailcolorshotgun"
+        "settingsprofile", "flagrunmapgrid", "racemapgrid", "loadoutcustom", "loadoutpreset", "racestart",
+        "replaycleanuprules", "replayfilter", "replayfilterassisted", "replayfilterflagmode", "replayfilterkept",
+        "replayfilterkind", "replayfilterpb", "replayfilterresult", "replayfilterseg", "replaysort",
+        "replaysortdesc", "replaysortkey", "spliteditkind", "statsflagmode", "statskind", "statspbonly", "statssort",
+        "p1xbratenversion", "connectname", "connectport",
+        "hubkey", "hubkeyfor", "hubwitnesshost", "hubwitnessport", "hubwitnesskey", "hubwitnesssignkeys",
+        "witnesskey", "witnesskeyfor", "witnesssignkey",
+        "filterservercountry", "filterserverdesc", "filterserverhost", "filterservermastermode", "filterservermod",
+        "filterservermode", "filterservermodestring"
     };
 
-    // speedbraten keeps state in persistent variables too (loadouts, list filters, editor picks): of its own
-    // only those the settings screen shows, or commandsettings, count as settings
     static bool profilevar(const ident &id)
     {
         if(!(id.flags&IDF_PERSIST) || id.flags&IDF_READONLY) return false;
         if(id.type != ID_VAR && id.type != ID_FVAR && id.type != ID_SVAR) return false;
-        if(!(id.flags&IDF_MOD) || settingsrowvar(id.name)) return true;
-        loopi(sizeof(commandsettings)/sizeof(commandsettings[0])) if(!strcmp(id.name, commandsettings[i])) return true;
-        return false;
+        loopi(sizeof(statevars)/sizeof(statevars[0])) if(!strcmp(id.name, statevars[i])) return false;
+        return true;
     }
 
     static const char *varvalue(const ident &id)
