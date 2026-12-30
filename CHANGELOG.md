@@ -11,6 +11,8 @@
 - Video render needs ffmpeg; the settings link to a download.
 - Keys for recent maps, the board, the split editor and visualizers on / off.
 - Race start settings say "playerstart".
+- Flag boards fade out when you stand inside them.
+- The notice about a patched map shows only when the map loads.
 
 ## v0.4.5
 
