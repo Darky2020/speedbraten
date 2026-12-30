@@ -124,12 +124,11 @@ namespace game
         }
         if(scaletime(1) != 100) features |= F_GAMESPEED;
         if(ispaused()) features |= F_PAUSED;
-        extern int practiceinvincible;
         if(practicegivenheld()) features |= F_LOADOUT;
-        if(practiceinvincible && !isconnected(false, false)) features |= F_INVINCIBLE;
+        if(practiceinvincibleon()) features |= F_INVINCIBLE;
         if(practiceautojumpon()) features |= F_AUTOJUMP;
         extern int practiceboostforward;
-        if(practiceboostforward && !isconnected(false, false)) features |= F_BOOSTFORWARD;
+        if(practiceboostforward && practiceallowed()) features |= F_BOOSTFORWARD;
         countframe(run, us, focuslost, minimizedagain);
         countframe(life, us, focuslost, minimizedagain);
         return features;

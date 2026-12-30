@@ -3505,7 +3505,7 @@
 +        runtimeredittoggled(on);
          addmsg(N_EDITMODE, "ri", on ? 1 : 0);
 +        // race servers stop counting a player's runs after edit mode until they take the server's map again
-+        if(!on && onraceserver()) { conoutf("getting map..."); addmsg(N_GETMAP, "r"); }
++        if(!on && servereditgetmap && onraceserver()) { conoutf("getting map..."); addmsg(N_GETMAP, "r"); }
          if(player1->state==CS_DEAD) deathstate(player1, true);
          else if(player1->state==CS_EDITING && player1->editstate==CS_DEAD) showscores(false);
          disablezoom();
@@ -4527,12 +4527,11 @@
      bool allowmove(physent *d)
      {
          if(d->type!=ENT_PLAYER) return true;
-@@ -397,6 +457,9 @@
+@@ -397,6 +457,8 @@
      {
          if((d->state!=CS_ALIVE && d->state != CS_LAGGED && d->state != CS_SPAWNING) || intermission) return;
  
-+        extern int practiceinvincible;
-+        if(local && d == player1 && practiceinvincible && !isconnected(false, false)) damage = 0;
++        if(local && d == player1 && practiceinvincibleon()) damage = 0;
 +
          if(local) damage = d->dodamage(damage);
          else if(actor==player1) return;

@@ -64,6 +64,8 @@ namespace game
     static string closecmd = "";
     // play on a race map's page, on a race server, asks it for the map in chat as speedyruns does it
     VARP(serverforcemap, 0, 1, 1);
+    // leaving edit mode on a race server asks it for its map again, without which it stops counting the player's runs
+    VARP(servereditgetmap, 0, 1, 1);
 
     static int ivar(const char *name)
     {

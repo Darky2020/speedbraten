@@ -113,6 +113,9 @@ extern void resetmorelatesettings(snapio &s);
 extern bool pickcustomspawn(fpsent *d, int &forceent);
 // the player holds a practice loadout given since their last spawn
 extern bool practicegivenheld();
+// practice assists apply: offline, or in an online life (its own world, off the record once used)
+extern bool practiceallowed();
+extern bool practiceinvincibleon();
 extern bool practiceautojumpon();
 extern bool practiceboostforwardon(int gun); // hitscan guns only
 // a rocket or grenade of the player's in flight: a rocket flies straight to `to`; a grenade's
@@ -196,6 +199,7 @@ extern bool onlinelifedied(fpsent *victim, fpsent *actor, int frags);
 extern bool onlinelifesentmap(const char *file, const char *name);
 extern const char *onlinelifeserver();
 extern bool onraceserver(); // on a hub-listed race server (coop edit)
+extern int servereditgetmap;
 extern void onlinelifeoffrecord(const char *why);
 extern void onlinelifeteleport(fpsent *d, int tp, int td);
 extern void onlinelifejumppad(fpsent *d, int jp);

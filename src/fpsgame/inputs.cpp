@@ -1646,6 +1646,8 @@ namespace game
     void begintick()
     {
         if(!connected) { clearevents(pending); return; }
+        // the state a replay starts from holds its RNG: a pending life's reseed must not replace it
+        bool startrestored = false;
         if(replaystartstate && replaying)
         {
             inputattempt &a = replaycur();
@@ -1667,6 +1669,7 @@ namespace game
             }
             else
             {
+                startrestored = true;
                 // a life played from its state starts alive: the scoreboard a death opened closes as on a respawn
                 showscores(false);
                 if(lifecheck && !strcmp(replaylifecheckresult, "skipped"))
@@ -1680,7 +1683,7 @@ namespace game
         if(!curtick) takemapstartstate();
         if(lifepending)
         {
-            seedlife();
+            if(!startrestored) seedlife();
             takelifestate();
             if(runbeganpending && curtick >= 1) { runbeganpending = false; warnunwitnessed(); }
         }
@@ -2518,6 +2521,8 @@ namespace game
         }
         if((curtick - resetarmtick)*SIMTICK < speedrunresetidle) return;
         resetarmtick = -1;
+        // the server owns the map: a new life is the reset, never a start state of the player's own or a map load
+        if(lifesession) { queueinput(INPUT_COMMAND, 0, "respawnnow"); return; }
         const inputrun &run = replaying ? replaydata : recording;
         const char *map = run.attempts.length() ? run.attempts[0]->map : getclientmap();
         int mode = run.attempts.length() ? run.attempts[0]->mode : gamemode;
@@ -2533,7 +2538,7 @@ namespace game
 
     ICOMMAND(speedrunreset, "", (),
     {
-        if(!connected || multiplayer(false)) { conoutf(CON_ERROR, "speedrunreset only works offline"); return; }
+        if(!connected || (multiplayer(false) && !lifesession)) { conoutf(CON_ERROR, "speedrunreset: offline or race servers only"); return; }
         if(resetarmtick >= 0) return;
         resetarmtick = curtick;
         tellsreset();

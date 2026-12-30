@@ -218,6 +218,7 @@ namespace game
         ROW(G_ONLINE, "Hub", "Hub view key", C_KEYS, "hubview", 0, NULL, "online players bind", "Opens and closes the hub view."),
         ROW(G_ONLINE, "Hub", "Hub key", C_BUTTON, "hubforgetkey", 0, "ask again", "key trust", "Asks the hub for its key again."),
         ROW(G_ONLINE, "Servers", "Choose maps with #forcemap", C_TOGGLE, "serverforcemap", 0, NULL, "speedyruns map play server", "On a race server, play on a race map's page sends #forcemap."),
+        ROW(G_ONLINE, "Servers", "Get the map after editing", C_TOGGLE, "servereditgetmap", 0, NULL, "getmap edit mode speedyruns server", "On a race server, leaving edit mode gets the server's map again. Off: your edits stay, but the server stops counting your runs until you /getmap."),
         SPECIAL(G_ONLINE, "Witness", "Status", SP_WITNESSSTATUS, NULL, "connection verify", "The witness connection and its keys."),
         ROW(G_ONLINE, "Witness", "Address", C_TEXT, "witnesshost", 0, NULL, "server host ip", "The witness's address. Empty: the one the hub names."),
         ROW(G_ONLINE, "Witness", "Port", C_FIELD, "witnessport", 0, "%.0f", "server", "The witness's port."),

@@ -1,6 +1,6 @@
 // Practice loadout (/loadout): a panel at the right of the world that gives the player chosen
-// health, armour, quad and ammo at once, and switches invincibility. Offline only: a remote
-// server owns this state. practicegive carries the values themselves, so a replay holds what was
+// health, armour, quad and ammo at once, and switches invincibility. Offline or in an online
+// life only: otherwise a remote server owns this state. practicegive carries the values themselves, so a replay holds what was
 // given. Both are assists (tells.cpp): a run that used them is never a PB nor on record.
 
 #include "game.h"
@@ -19,8 +19,10 @@ namespace game
     static const int vallo[NUMVALS] = { 1, 0, A_BLUE, 0, 0, 0, 0, 0, 0, 0 },
                      valhi[NUMVALS] = { 9999, 9999, A_YELLOW, 3600, 999, 999, 999, 999, 999, 999 };
 
-    static bool remotegame() { return isconnected(false, false); }
+    bool practiceallowed() { return !isconnected(false, false) || lifesession; }
+    static bool remotegame() { return !practiceallowed(); }
 
+    bool practiceinvincibleon() { return practiceinvincible && !remotegame(); }
     bool practiceautojumpon() { return practiceautojump && !remotegame(); }
     bool practiceboostforwardon(int gun) { return practiceboostforward && !guns[gun].projspeed && !remotegame(); }
 
@@ -36,7 +38,7 @@ namespace game
 
     ICOMMAND(practicegive, "V", (tagval *args, int numargs),
     {
-        if(remotegame()) { conoutf(CON_ERROR, "practicegive: offline only"); return; }
+        if(remotegame()) { conoutf(CON_ERROR, "practicegive: offline or race servers only"); return; }
         if(numargs != NUMVALS) { conoutf(CON_ERROR, "practicegive: %d numbers needed", NUMVALS); return; }
         if(player1->state != CS_ALIVE) return;
         int vals[NUMVALS];
@@ -161,7 +163,7 @@ namespace game
                 box row(px, cy, pw, pt(40));
                 sbui::fill(row, ROWSHADE, 255, pt(8));
                 sbui::icon("warning", px + pt(10), cy + pt(11), pt(18), 0xF5B041);
-                sbui::text("online: offline only", px + pt(36), cy + pt(10), pt(18), TEXT);
+                sbui::text("this server: off", px + pt(36), cy + pt(10), pt(18), TEXT);
                 cy += pt(50);
             }
 
