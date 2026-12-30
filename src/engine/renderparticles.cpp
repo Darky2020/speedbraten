@@ -492,7 +492,7 @@ struct textrenderer : listrenderer
         m.translate(xoff, yoff, 50);
 
         textmatrix = &m;
-        draw_text(p->text, 0, 0, p->color.r, p->color.g, p->color.b, blend);
+        draw_text(p->text, 0, 0, p->color.r, p->color.g, p->color.b, blend*(15-(p->flags>>4))/15);
         textmatrix = NULL;
     }
 };
@@ -1172,7 +1172,7 @@ void particle_text(const vec &s, const char *t, int type, int fade, int color, f
     if(!particletext || camera1->o.dist(s) > maxparticletextdistance) return;
     particle *p = newparticle(s, vec(0, 0, 1), fade, type, color, size, gravity);
     p->text = t;
-    p->flags = icons<<1;
+    p->flags = (icons&7)<<1;
 }
 
 void particle_textcopy(const vec &s, const char *t, int type, int fade, int color, float size, int gravity)
@@ -1182,6 +1182,15 @@ void particle_textcopy(const vec &s, const char *t, int type, int fade, int colo
     particle *p = newparticle(s, vec(0, 0, 1), fade, type, color, size, gravity);
     p->text = newstring(t);
     p->flags = 1;
+}
+
+void particle_textcopyalpha(const vec &s, const char *t, int type, int fade, int color, float size, float alpha)
+{
+    if(alpha <= 0 || !canaddparticles()) return;
+    if(!particletext || camera1->o.dist(s) > maxparticletextdistance) return;
+    particle *p = newparticle(s, vec(0, 0, 1), fade, type, color, size, 0);
+    p->text = newstring(t);
+    p->flags = 1 | (clamp(int((1-alpha)*15 + 0.5f), 0, 15)<<4);
 }
 
 void particle_texticon(const vec &s, int ix, int iy, float offset, int type, int fade, int color, float size, int gravity)

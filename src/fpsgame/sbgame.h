@@ -102,6 +102,7 @@ extern void runtimerflagscored(fpsent *d);
 extern void runtimertick();
 extern void runtimerframe();
 extern int runtimerticks(bool &running);
+extern bool runtimerholding(); // the flag is taken and the timer waits for the first move
 extern bool runtimerfinished();
 extern int runtimerflagside();
 extern void renderflagboards();

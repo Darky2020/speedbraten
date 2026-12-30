@@ -2479,6 +2479,15 @@
  
 --- a/engine/renderparticles.cpp
 +++ b/engine/renderparticles.cpp
+@@ -492,7 +492,7 @@
+         m.translate(xoff, yoff, 50);
+ 
+         textmatrix = &m;
+-        draw_text(p->text, 0, 0, p->color.r, p->color.g, p->color.b, blend);
++        draw_text(p->text, 0, 0, p->color.r, p->color.g, p->color.b, blend*(15-(p->flags>>4))/15);
+         textmatrix = NULL;
+     } 
+ };
 @@ -711,7 +711,7 @@
  
      particle *addpart(const vec &o, const vec &d, int fade, int color, float size, int gravity) 
@@ -2544,7 +2553,32 @@
      }
  }
  
-@@ -1259,7 +1262,7 @@
+@@ -1169,7 +1172,7 @@
+     if(!particletext || camera1->o.dist(s) > maxparticletextdistance) return;
+     particle *p = newparticle(s, vec(0, 0, 1), fade, type, color, size, gravity);
+     p->text = t;
+-    p->flags = icons<<1;
++    p->flags = (icons&7)<<1;
+ }
+ 
+ void particle_textcopy(const vec &s, const char *t, int type, int fade, int color, float size, int gravity)
+@@ -1181,6 +1184,15 @@
+     p->flags = 1;
+ }
+ 
++void particle_textcopyalpha(const vec &s, const char *t, int type, int fade, int color, float size, float alpha)
++{
++    if(alpha <= 0 || !canaddparticles()) return;
++    if(!particletext || camera1->o.dist(s) > maxparticletextdistance) return;
++    particle *p = newparticle(s, vec(0, 0, 1), fade, type, color, size, 0);
++    p->text = newstring(t);
++    p->flags = 1 | (clamp(int((1-alpha)*15 + 0.5f), 0, 15)<<4);
++}
++
+ void particle_texticon(const vec &s, int ix, int iy, float offset, int type, int fade, int color, float size, int gravity)
+ {
+     if(!canaddparticles()) return;
+@@ -1259,7 +1271,7 @@
          vec to, from;
          if(dir < 12) 
          { 
@@ -2553,7 +2587,7 @@
              to[dir%3] = sc.y*radius;
              to[(dir+1)%3] = sc.x*radius;
              to[(dir+2)%3] = 0.0;
-@@ -1280,8 +1283,8 @@
+@@ -1280,8 +1292,8 @@
          }
          else if(dir < 15) //plane
          { 
@@ -2564,7 +2598,7 @@
              to[(dir+2)%3] = radius;
              to.add(p);
              from = to;
-@@ -1291,13 +1294,13 @@
+@@ -1291,13 +1303,13 @@
          {
              if(dir < 18) 
              {
@@ -2580,7 +2614,7 @@
              }
              to[(dir+2)%3] = 0.0;
              to.add(p);
-@@ -1306,14 +1309,14 @@
+@@ -1306,14 +1318,14 @@
          } 
          else if(dir < 24) //sphere
          {   
@@ -2598,7 +2632,7 @@
              to[(dir+2)%3] = 0.0;
              to.add(p);
              from = to; 
-@@ -1328,16 +1331,16 @@
+@@ -1328,16 +1340,16 @@
              if(dist > 0.2f)
              {
                  dist = 1 - (dist - 0.2f)/0.8f;
@@ -2618,7 +2652,7 @@
              if(parts[type]->collide)
                  n->val = from.z - raycube(from, vec(0, 0, -1), parts[type]->collide >= 0 ? COLLIDERADIUS : max(from.z, 0.0f), RAY_CLIPMAT) + (parts[type]->collide >= 0 ? COLLIDEERROR : 0);
          }
-@@ -1353,9 +1356,9 @@
+@@ -1353,9 +1365,9 @@
      loopi(density)
      {
          vec s = p;        
@@ -2631,7 +2665,7 @@
      }
  }
  
-@@ -1380,7 +1383,7 @@
+@@ -1380,7 +1392,7 @@
              break;
          }
          case 1: //steam vent - <dir>
@@ -2640,7 +2674,7 @@
              break;
          case 2: //water fountain - <dir>
          {
-@@ -1397,7 +1400,7 @@
+@@ -1397,7 +1409,7 @@
                      color = (int(wcol[0])<<16) | (int(wcol[1])<<8) | int(wcol[2]);
                  }
              }
@@ -2649,7 +2683,7 @@
              break;
          }
          case 3: //fire ball - <size> <rgb>
-@@ -1493,7 +1496,8 @@
+@@ -1493,7 +1505,8 @@
  
      if(minimized) { canemit = false; return; }
  
@@ -5850,7 +5884,7 @@
      void reset()
 --- a/shared/iengine.h
 +++ b/shared/iengine.h
-@@ -1,9 +3,10 @@
+@@ -1,9 +1,10 @@
  // the interface the game uses to access the engine
  
 -extern int curtime;                     // current frame time
@@ -5865,7 +5899,7 @@
  extern uint totalsecs;
  extern int gamespeed, paused;
  
-@@ -238,7 +241,15 @@
+@@ -238,7 +239,15 @@
  extern void findents(int low, int high, bool notspawned, const vec &pos, const vec &radius, vector<int> &found);
  extern void mpeditent(int i, const vec &o, int type, int attr1, int attr2, int attr3, int attr4, int attr5, bool local);
  extern vec getselpos();
@@ -5881,7 +5915,7 @@
  extern int getmapversion();
  extern void renderentcone(const extentity &e, const vec &dir, float radius, float angle);
  extern void renderentarrow(const extentity &e, const vec &dir, float radius);
-@@ -306,6 +317,9 @@
+@@ -306,6 +315,9 @@
  extern void damageblend(int n);
  extern void damagecompass(int n, const vec &loc);
  extern void cleardamagescreen();
@@ -5891,7 +5925,15 @@
  
  extern vec minimapcenter, minimapradius, minimapscale;
  extern void bindminimap();
-@@ -370,7 +384,17 @@
+@@ -347,6 +359,7 @@
+ extern void particle_trail(int type, int fade, const vec &from, const vec &to, int color = 0xFFFFFF, float size = 1.0f, int gravity = 20);
+ extern void particle_text(const vec &s, const char *t, int type, int fade = 2000, int color = 0xFFFFFF, float size = 2.0f, int gravity = 0, int offset = 0);
+ extern void particle_textcopy(const vec &s, const char *t, int type, int fade = 2000, int color = 0xFFFFFF, float size = 2.0f, int gravity = 0);
++extern void particle_textcopyalpha(const vec &s, const char *t, int type, int fade, int color, float size, float alpha);
+ extern void particle_texticon(const vec &s, int ix, int iy, float offset, int type, int fade = 2000, int color = 0xFFFFFF, float size = 2.0f, int gravity = 0);
+ extern void particle_icon(const vec &s, int ix, int iy, int type, int fade = 2000, int color = 0xFFFFFF, float size = 2.0f, int gravity = 0);
+ extern void particle_meter(const vec &s, float val, int type, int fade = 1, int color = 0xFFFFFF, int color2 = 0xFFFFF, float size = 2.0f);
+@@ -370,7 +383,17 @@
  extern void fixmapname(char *name);
  extern void getmapfilenames(const char *fname, const char *cname, char *pakname, char *mapname, char *cfgname);
  extern uint getmapcrc();
@@ -5909,7 +5951,7 @@
  extern bool loadents(const char *fname, vector<entity> &ents, uint *crc = NULL);
  
  // physics
-@@ -381,12 +405,20 @@
+@@ -381,12 +404,20 @@
  extern void moveplayer(physent *pl, int moveres, bool local);
  extern bool moveplayer(physent *pl, int moveres, bool local, int curtime);
  extern bool collide(physent *d, const vec &dir = vec(0, 0, 0), float cutoff = 0.0f, bool playercol = true, bool insideplayercol = false);
@@ -5931,7 +5973,7 @@
  extern void dropenttofloor(entity *e);
  extern bool droptofloor(vec &o, float radius, float height);
  
-@@ -448,6 +480,7 @@
+@@ -448,6 +479,7 @@
  
  extern void moveragdoll(dynent *d);
  extern void cleanragdoll(dynent *d);
@@ -5939,7 +5981,7 @@
  
  // server
  #define MAXCLIENTS 128                 // DO NOT set this any higher
-@@ -579,5 +612,6 @@
+@@ -579,5 +611,6 @@
  extern bool g3d_movecursor(int dx, int dy);
  extern void g3d_cursorpos(float &x, float &y);
  extern void g3d_resetcursor();
