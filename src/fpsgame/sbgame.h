@@ -253,3 +253,9 @@ extern bool leaveservertowatch(const char *cmd, bool park = true);
 extern const char *watchleftserver();
 extern void rejoinserver(const char *addr);
 extern bool hubinlobby();
+
+// video render needs an ffmpeg: where to get one for this OS, and the picker for one (settingsview.cpp)
+extern const char *ffmpegurl();
+extern bool ffmpegpicking();
+extern void ffmpegpick();
+extern void drawffmpegpath(float left, float right, float cy, float cs, float ch, bool getbutton);

@@ -1548,12 +1548,13 @@
 +}
 +
 +// the ffmpeg videos would be encoded with, or "" for none; looked for again when movieffmpegpath changes
-+ICOMMAND(movieffmpegfound, "", (),
++// or when asked to (an install since the last look)
++ICOMMAND(movieffmpegfound, "i", (int *again),
 +{
 +    static string checked = "";
 +    static string found = "";
 +    static bool done = false;
-+    if(!done || strcmp(checked, movieffmpegpath))
++    if(!done || *again || strcmp(checked, movieffmpegpath))
 +    {
 +        done = true;
 +        copystring(checked, movieffmpegpath);

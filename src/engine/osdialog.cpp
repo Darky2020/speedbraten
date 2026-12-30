@@ -164,6 +164,27 @@ ICOMMAND(ospickstate, "", (),
 });
 ICOMMAND(ospickresult, "", (), result(pickresult));
 
+// hands a path or URL to the OS's default handler (file browser, web browser)
+static void osopen(const char *target)
+{
+#ifdef WIN32
+    typedef HINSTANCE (WINAPI *shellexecute_t)(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT);
+    HMODULE dll = LoadLibraryA("shell32.dll");
+    shellexecute_t shellexecute = dll ? (shellexecute_t)GetProcAddress(dll, "ShellExecuteA") : NULL;
+    if(!shellexecute || (INT_PTR)shellexecute(NULL, "open", target, NULL, NULL, SW_SHOWNORMAL) <= 32)
+        conoutf(CON_ERROR, "could not open %s", target);
+#else
+    string q;
+    shellquote(q, sizeof(q), target);
+#ifdef __APPLE__
+    defformatstring(cmd, "open %s >/dev/null 2>&1 &", q);
+#else
+    defformatstring(cmd, "xdg-open %s >/dev/null 2>&1 &", q);
+#endif
+    if(system(cmd) != 0) conoutf(CON_ERROR, "could not open %s", target);
+#endif
+}
+
 // opens a folder of the home dir in the OS's file browser, creating it first
 ICOMMAND(osopenfolder, "s", (char *dir),
 {
@@ -171,23 +192,15 @@ ICOMMAND(osopenfolder, "s", (char *dir),
     formatstring(full, "%s%s", homedir, dir);
     path(full);
     createdir(full);
-#ifdef WIN32
-    typedef HINSTANCE (WINAPI *shellexecute_t)(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT);
-    HMODULE dll = LoadLibraryA("shell32.dll");
-    shellexecute_t shellexecute = dll ? (shellexecute_t)GetProcAddress(dll, "ShellExecuteA") : NULL;
-    if(!shellexecute || (INT_PTR)shellexecute(NULL, "open", full, NULL, NULL, SW_SHOWNORMAL) <= 32)
-        conoutf(CON_ERROR, "could not open %s", full);
-#else
-    string q;
-    shellquote(q, sizeof(q), full);
-#ifdef __APPLE__
-    defformatstring(cmd, "open %s >/dev/null 2>&1 &", q);
-#else
-    defformatstring(cmd, "xdg-open %s >/dev/null 2>&1 &", q);
-#endif
-    if(system(cmd) != 0) conoutf(CON_ERROR, "could not open %s", full);
-#endif
+    osopen(full);
 });
+
+// not a command: map and server scripts must not be able to open web pages
+void osopenurl(const char *url)
+{
+    if(strncmp(url, "https://", 8)) return;
+    osopen(url);
+}
 
 #ifndef WIN32
 // file:// URI of an absolute path, bytes outside the unreserved set percent-encoded

@@ -201,7 +201,7 @@ namespace game
         ROW(G_REPLAYS, "Watching", "Seek step", C_STEPS, "replayseekstep", 1, "%.0f s", "demo skip jump arrow", "How far one seek jumps."),
         ROW(G_REPLAYS, "Video render", "Size", C_PILLS, "replayrendersize", 0, "window 720p 1080p 1440p 4K custom", "video resolution export", "The rendered video's size."),
         SPECIAL(G_REPLAYS, "Video render", "Custom size", SP_RENDERCUSTOM, NULL, "video resolution width height", "Width and height of a custom size."),
-        SPECIAL(G_REPLAYS, "Video render", "ffmpeg", SP_FFMPEG, "movieffmpegpath", "video encoder mp4 h264 path", "The ffmpeg that encodes videos as MP4. It is looked for on its own; choose one if it isn't found. Without ffmpeg, videos are AVI files."),
+        SPECIAL(G_REPLAYS, "Video render", "ffmpeg", SP_FFMPEG, "movieffmpegpath", "video encoder mp4 h264 path", "The ffmpeg that encodes videos as MP4. It is looked for on its own; choose one if it isn't found. Video render needs it."),
         ROW(G_REPLAYS, "Video render", "FPS", C_PILLVALS, "replayrenderfps", 0, "30 60 120", "video framerate frames", "Frames per second of the video."),
         ROW(G_REPLAYS, "Video render", "Tail after the finish", C_FIELD, "replayrendertail", 0, "%.0f s", "video end", "How long the video goes on after the run ends."),
         ROW(G_REPLAYS, "Video render", "Show inputs", C_TOGGLE, "replayrenderinputs", 0, NULL, "video keys mouse", "The keys and mouse in the video."),
@@ -352,6 +352,92 @@ namespace game
     {
         ident *id = varident(name);
         return id && id->type == ID_SVAR ? *id->storage.s : "";
+    }
+
+    // a download of an ffmpeg build with an H.264 encoder: a zip on Windows and macOS; Linux
+    // distributions package their own, which ffmpeg.org's page points to
+    const char *ffmpegurl()
+    {
+#if defined(WIN32)
+        return "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
+#elif defined(__APPLE__) && (defined(__arm64__) || defined(__aarch64__))
+        return "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip";
+#elif defined(__APPLE__)
+        return "https://ffmpeg.martin-riedl.de/redirect/latest/macos/amd64/release/ffmpeg.zip";
+#else
+        return "https://ffmpeg.org/download.html#build-linux";
+#endif
+    }
+
+    // the ffmpeg picker, shared by the settings row and the render panel. ffmpegpicking takes a
+    // finished pick, refusing one that isn't a working ffmpeg, and says whether the dialog is open
+    bool ffmpegpicking()
+    {
+        int state;
+        {
+            sbui::toastscope t(sbui::TOAST_ERRORS);
+            state = csint("ospickstate");
+        }
+        if(state == 2)
+        {
+            string picked, before, found;
+            csstr("ospickresult", picked, sizeof(picked));
+            copystring(before, svar("movieffmpegpath"));
+            setsvar("movieffmpegpath", picked);
+            csstr("movieffmpegfound", found, sizeof(found));
+            if(strcmp(found, picked))
+            {
+                setsvar("movieffmpegpath", before);
+                const char *name = max(strrchr(picked, '/'), strrchr(picked, '\\'));
+                defformatstring(msg, "%s isn't a working ffmpeg", name ? name + 1 : picked);
+                sbui::toast(msg, 2);
+            }
+        }
+        return state == 1;
+    }
+
+    // opens the file dialog in the folder of the ffmpeg in use
+    void ffmpegpick()
+    {
+        string dir;
+        csstr("movieffmpegfound", dir, sizeof(dir));
+        char *slash = strrchr(dir, '/'), *bslash = strrchr(dir, '\\');
+        if(bslash > slash) slash = bslash;
+        if(slash) *slash = '\0'; else dir[0] = '\0';
+        defformatstring(cmd, "ospickfile [Choose ffmpeg] %s [ffmpeg.exe]", escapestring(dir));
+        sbui::run(cmd);
+    }
+
+    // the ffmpeg in use (or "not found"), right-aligned between left and right on the line at cy, with
+    // the buttons to choose one, go back to looking for it on its own and, while none is found, get one
+    void drawffmpegpath(float left, float right, float cy, float cs, float ch, bool getbutton)
+    {
+        string found;
+        bool choosing = ffmpegpicking();
+        csstr("movieffmpegfound", found, sizeof(found));
+        const char *label = choosing ? "choosing.." : "choose..";
+        float bw = sbui::textwidth(label, cs) + pt(28), x = right - bw;
+        if(sbui::button(box(x, cy - ch/2, bw, ch), label, cs, 0x2A3142, 0xF2F4F8, 0x3A4459) && !choosing) ffmpegpick();
+        if(getbutton && !found[0])
+        {
+            float gw = sbui::textwidth("get ffmpeg", cs) + pt(28);
+            x -= gw + pt(8);
+            if(sbui::button(box(x, cy - ch/2, gw, ch), "get ffmpeg", cs, 0x2A3142, 0xF2F4F8, 0x3A4459)) osopenurl(ffmpegurl());
+        }
+        if(svar("movieffmpegpath")[0])
+        {
+            float rw = sbui::textwidth("auto", cs) + pt(28);
+            x -= rw + pt(8);
+            if(sbui::button(box(x, cy - ch/2, rw, ch), "auto", cs, 0x2A3142, 0xF2F4F8, 0x3A4459)) setsvar("movieffmpegpath", "");
+        }
+        // the found path, cut from the left to fit
+        float room = x - pt(12) - left;
+        if(found[0] && !strchr(found, '/') && !strchr(found, '\\')) concatstring(found, " (on PATH)");
+        const char *shown = found[0] ? found : "not found";
+        while(*shown && sbui::textwidth(shown, cs) > room) shown++;
+        string text;
+        formatstring(text, "%s%s", shown != found && found[0] ? ".." : "", shown);
+        sbui::text(text, x - pt(12) - sbui::textwidth(text, cs), cy - cs/2, cs, found[0] ? 0xF2F4F8 : 0xE05A7A);
     }
 
     static bool hascommand(const char *name) { ident *id = getident(name); return id && id->type == ID_COMMAND; }
@@ -1114,55 +1200,7 @@ namespace game
             case SP_FFMPEG:
             {
                 if(!draw) return rh;
-                int state;
-                {
-                    sbui::toastscope t(sbui::TOAST_ERRORS);
-                    state = csint("ospickstate");
-                }
-                string found;
-                if(state == 2)
-                {
-                    string picked, before;
-                    csstr("ospickresult", picked, sizeof(picked));
-                    copystring(before, svar("movieffmpegpath"));
-                    setsvar("movieffmpegpath", picked);
-                    csstr("movieffmpegfound", found, sizeof(found));
-                    if(strcmp(found, picked))
-                    {
-                        setsvar("movieffmpegpath", before);
-                        const char *name = max(strrchr(picked, '/'), strrchr(picked, '\\'));
-                        defformatstring(msg, "%s isn't a working ffmpeg", name ? name + 1 : picked);
-                        sbui::toast(msg, 2);
-                    }
-                }
-                csstr("movieffmpegfound", found, sizeof(found));
-                bool choosing = state == 1;
-                const char *label = choosing ? "choosing.." : "choose..";
-                float bw = sbui::textwidth(label, cs) + pt(28), x = right - bw;
-                if(sbui::button(box(x, cy - ch/2, bw, ch), label, cs, 0x2A3142, 0xF2F4F8, 0x3A4459) && !choosing)
-                {
-                    string dir;
-                    copystring(dir, found);
-                    char *slash = strrchr(dir, '/'), *bslash = strrchr(dir, '\\');
-                    if(bslash > slash) slash = bslash;
-                    if(slash) *slash = '\0'; else dir[0] = '\0';
-                    defformatstring(cmd, "ospickfile [Choose ffmpeg] %s [ffmpeg.exe]", escapestring(dir));
-                    sbui::run(cmd);
-                }
-                if(svar("movieffmpegpath")[0])
-                {
-                    float rw = sbui::textwidth("auto", cs) + pt(28);
-                    x -= rw + pt(8);
-                    if(sbui::button(box(x, cy - ch/2, rw, ch), "auto", cs, 0x2A3142, 0xF2F4F8, 0x3A4459)) setsvar("movieffmpegpath", "");
-                }
-                // the found path, cut from the left to fit
-                float room = x - pt(12) - (b.x + b.w*0.35f);
-                if(found[0] && !strchr(found, '/') && !strchr(found, '\\')) concatstring(found, " (on PATH)");
-                const char *shown = found[0] ? found : "not found";
-                while(*shown && sbui::textwidth(shown, cs) > room) shown++;
-                string text;
-                formatstring(text, "%s%s", shown != found && found[0] ? ".." : "", shown);
-                sbui::text(text, x - pt(12) - sbui::textwidth(text, cs), cy - cs/2, cs, found[0] ? 0xF2F4F8 : 0xE05A7A);
+                drawffmpegpath(b.x + b.w*0.35f, right, cy, cs, ch, true);
                 return rh;
             }
             case SP_RENDERCUSTOM:

@@ -1118,6 +1118,10 @@ namespace game
     static void replayrender(const char *file, int fps, int w, int h)
     {
         if(multiplayer(false) || renderbusy() || movierendering()) return;
+        char *found = executestr("movieffmpegfound 1");
+        bool hasffmpeg = found && found[0];
+        delete[] found;
+        if(!hasffmpeg) { conoutf(CON_ERROR, "video render needs ffmpeg: %s", ffmpegurl()); return; }
         inputrun run;
         replayinfo info;
         if(!readreplay(file, &run, info) || run.empty()) { conoutf(CON_ERROR, "could not read %s", file); return; }

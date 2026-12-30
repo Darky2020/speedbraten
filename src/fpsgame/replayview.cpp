@@ -700,8 +700,21 @@ namespace game
 
     // the render options for one replay file, in one column or two; returns what was clicked.
     // needed: the height they take
+    static bool ffmpegpopup = false;
+
+    static bool hasffmpeg(bool again)
+    {
+        string found;
+        csstr(again ? "movieffmpegfound 1" : "movieffmpegfound", found, sizeof(found));
+        return found[0] != '\0';
+    }
+
     static int drawrenderpanel(const box &panel, const char *file, const char *name, float *needed = NULL, bool twocolumns = false, int alpha = 255)
     {
+        // renders need ffmpeg: it is looked for again each time the panel opens, in case it was just installed
+        static int drawnat = 0;
+        bool ffmpeg = hasffmpeg(totalmillis - drawnat > 500);
+        drawnat = totalmillis;
         sbui::fill(panel, CARD, alpha, pt(14));
         float pad = pt(20), x = panel.x + pad, w = panel.w - 2*pad, y = panel.y + pad;
         sbui::icon("film", x, y + pt(2), pt(24), PINK);
@@ -709,6 +722,14 @@ namespace game
         y += pt(34);
         sbui::text(name, x, y, pt(15), SUBTEXT, 255, w);
         y += pt(34);
+        if(!ffmpeg)
+        {
+            sbui::icon("warning", x, y + pt(1), pt(17), RED);
+            sbui::text("ffmpeg not found", x + pt(27), y, pt(16), RED, 255, w - pt(27));
+            sbui::tooltip(box(x, y - pt(4), pt(27) + sbui::textwidth("ffmpeg not found", pt(16)), pt(26)), "ffmpeg",
+                "A free video encoder. Renders use it to turn the game's frames into a small MP4 with sound. Click render to set it up.");
+            y += pt(30);
+        }
 
         // the options scroll between the title and the buttons when the panel is too short for them
         static float contenth = 0;
@@ -735,9 +756,55 @@ namespace game
         contenth = bottom + off - top;
         if(needed) *needed = top - panel.y + contenth + pt(10) + pt(46) + pad;
         float backw = sbui::textwidth("back", pt(16)) + pt(48);
-        if(primarybutton(box(x, by, w - backw - pt(10), pt(46)), "film", "render")) return RENDERPANEL_RENDER;
+        if(primarybutton(box(x, by, w - backw - pt(10), pt(46)), "film", "render"))
+        {
+            if(hasffmpeg(true)) return RENDERPANEL_RENDER;
+            ffmpegpopup = true;
+        }
         if(sbui::button(box(x + w - backw, by, backw, pt(46)), "back", pt(16), CONTROLHOVER, TEXT, 0x3A4459)) return RENDERPANEL_BACK;
         return RENDERPANEL_NONE;
+    }
+
+    // over the screen that asked for a render without an ffmpeg; closes once one is chosen
+    static void drawffmpegpopup(float w, float h)
+    {
+        if(hasffmpeg(false)) { ffmpegpopup = false; return; }
+        static const char *about = "ffmpeg is a free video encoder. Renders use it to turn the game's frames into a small MP4 "
+                                   "with sound: without it, a minute of video would take gigabytes.";
+        static const char * const steps[] = {
+#if defined(WIN32)
+            "1. get ffmpeg downloads a zip", "2. unzip it anywhere", "3. choose bin\\ffmpeg.exe from the unzipped folder",
+#elif defined(__APPLE__)
+            "1. get ffmpeg downloads a zip", "2. open it to unpack ffmpeg", "3. choose that ffmpeg file",
+#else
+            "1. install ffmpeg with your package manager (sudo apt install ffmpeg)", "2. click render again",
+#endif
+        };
+        const int nsteps = int(sizeof(steps)/sizeof(steps[0]));
+        sbui::fill(box(0, 0, w, h), 0x10131A, 150);
+        float pw = min(w - pt(40), pt(560)), pad = pt(24), x = (w - pw)/2 + pad, iw = pw - 2*pad;
+        float ts = pt(17), stepgap = pt(6);
+        float abouth = sbui::textblock(about, 0, 0, ts, iw, TEXT, 255, false), stepsh = 0;
+        loopi(nsteps) stepsh += sbui::textblock(steps[i], 0, 0, ts, iw, TEXT, 255, false) + stepgap;
+        float ph = pad + pt(36) + abouth + pt(18) + stepsh + pt(14) + pt(40) + pt(24) + pt(46) + pad, y = (h - ph)/2;
+        box card((w - pw)/2, y, pw, ph);
+        sbui::fill(card, CARD, 255, pt(14));
+        sbui::outline(card, max(pt(2), 1.0f), RED, 255, pt(14));
+        y += pad;
+        sbui::icon("warning", x, y + pt(2), pt(24), RED);
+        sbui::text("ffmpeg needed", x + pt(34), y, pt(24), 0xFFFFFF);
+        y += pt(36);
+        sbui::textblock(about, x, y, ts, iw, TEXT);
+        y += abouth + pt(18);
+        loopi(nsteps) y += sbui::textblock(steps[i], x, y, ts, iw, TEXT) + stepgap;
+        y += pt(14);
+        float cy = y + pt(20);
+        sbui::text("ffmpeg path", x, cy - pt(16)/2, pt(16), TEXT);
+        drawffmpegpath(x + sbui::textwidth("ffmpeg path", pt(16)) + pt(16), x + iw, cy, pt(16), pt(38), false);
+        y += pt(40) + pt(24);
+        float closew = sbui::textwidth("close", pt(16)) + pt(48);
+        if(primarybutton(box(x, y, iw - closew - pt(10), pt(46)), "film", "get ffmpeg")) osopenurl(ffmpegurl());
+        if(sbui::button(box(x + iw - closew, y, closew, pt(46)), "close", pt(16), CONTROLHOVER, TEXT, 0x3A4459)) ffmpegpopup = false;
     }
 
     static void drawrender(const box &panel)
@@ -762,6 +829,7 @@ namespace game
 
     static void drawrenderscreen(float w, float h)
     {
+        sbui::block(ffmpegpopup);
         sbui::fill(box(0, 0, w, h), 0x10131A, 120);
         static float needed = 0;
         bool two = w > pt(820);
@@ -781,6 +849,15 @@ namespace game
                 if(renderback[0]) sbui::runlater(renderback);
                 break;
         }
+        sbui::block(false);
+        if(ffmpegpopup) drawffmpegpopup(w, h);
+    }
+
+    static bool renderscreenback()
+    {
+        if(!ffmpegpopup) return false;
+        ffmpegpopup = false;
+        return true;
     }
 
     ICOMMAND(rendervideo, "sss", (char *file, char *name, char *back),
@@ -789,6 +866,7 @@ namespace game
         copystring(renderfile, file);
         copystring(rendername, name[0] ? name : file);
         copystring(renderback, back);
+        ffmpegpopup = false;
         sbui::openscreen("render");
     });
 
@@ -836,6 +914,7 @@ namespace game
     {
         loadstep();
         bool overmap = !mainmenu;
+        sbui::block(ffmpegpopup);
         sbui::fill(box(0, 0, w, h), 0x10131A, 185);
 
         float barh = pt(96), pad = pt(24);
@@ -917,6 +996,7 @@ namespace game
             }
         }
         sbui::block(false);
+        if(ffmpegpopup) drawffmpegpopup(w, h);
     }
 
     // replays toggles the screen; replays mine / replays shared opens that tab
@@ -929,6 +1009,7 @@ namespace game
         else if(!strcmp(what, "mine")) tab = TAB_MINE;
         if(isopen) return;
         rendering = false;
+        ffmpegpopup = false;
         seendeletions = cleanupdeletions();
         ident *f = getident("replayfilter");
         copystring(mapfilter, f && f->type == ID_SVAR ? *f->storage.s : "");
@@ -940,6 +1021,7 @@ namespace game
 
     static bool replaysback()
     {
+        if(ffmpegpopup) { ffmpegpopup = false; return true; }
         if(marked.empty()) return false;
         clearmarked();
         return true;
@@ -951,7 +1033,7 @@ namespace game
         {
             sbui::addscreen("replays", drawreplays, replaysback);
             sbui::addcornerbutton("replays", "replays", 20);
-            sbui::addscreen("render", drawrenderscreen);
+            sbui::addscreen("render", drawrenderscreen, renderscreenback);
         }
     } replaysregistered;
 }
