@@ -216,6 +216,8 @@ namespace game
     static int pendingsnap = SNAP_NONE;
 
     const vector<uchar> &savedstatedata(int &tick) { tick = savedtick; return savedstate; }
+    void setsavedstatedata(const vector<uchar> &state, int tick) { savedstate = state; savedtick = tick; }
+    int snapshotversion() { return SNAPVERSION; }
 
     // Checks a life's saved start against the state of a fresh map start, which is what a
     // respawn puts the world back to: lifestartfresh() before the saved state is restored,
@@ -298,6 +300,7 @@ namespace game
     {
         mapedited = false;
         pendingsnap = SNAP_NONE;
+        pickmapsavedstate(true);
     }
 
     // Harness check: save and restore the state at every tick. A run with snapcycle 1 must
@@ -332,7 +335,7 @@ namespace game
         }
         else if(op == SNAP_LOAD)
         {
-            if(savedstate.empty()) conoutf(CON_ERROR, "no saved state");
+            if(savedstate.empty() || !havesavedstate()) conoutf(CON_ERROR, "no saved state on this map");
             else if(inputreplayactive()) conoutf(CON_ERROR, "savestates do not work during a replay");
             else if(loadsavedstate()) { conoutf("state loaded (tick %d)", inputtick()); holdafterload(); }
             else if(snapshotrefusal()) conoutf(CON_ERROR, "%s", snapshotrefusal());
@@ -354,10 +357,11 @@ namespace game
     static void requestsnap(int op)
     {
         pendingsnap = op;
-        if(!insimtick) runstateops();
+        runstateopsnow();
     }
     ICOMMAND(savestate, "", (), requestsnap(SNAP_SAVE));
     ICOMMAND(loadstate, "", (), requestsnap(SNAP_LOAD));
+    void requestloadstate() { requestsnap(SNAP_LOAD); }
     // harness: rewinds to the saved state and replays the current recording from it
     ICOMMAND(loadstatereplay, "", (), pendingsnap = SNAP_REPLAY);
     void snapcyclereport()

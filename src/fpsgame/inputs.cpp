@@ -112,9 +112,12 @@ namespace game
     };
     static vector<inputbranch *> branches;
     static int curbranch = -1;
+    // the tick of a state from outside this session that the recording starts from (loadforeignstate), -1 none
+    static int foreigntick = -1;
 
     static void resetbranches()
     {
+        foreigntick = -1;
         branches.deletecontents();
         branches.add(new inputbranch(-1, 0, 0, inputsplice::SAVED, -1));
         curbranch = 0;
@@ -156,6 +159,13 @@ namespace game
             sp.tick = br.forktick;
             sp.discarded = br.discarded;
             sp.kind = br.kind;
+            sp.wallms = br.wallms;
+        }
+        else if(foreigntick >= 0)
+        {
+            inputsplice &sp = a.splices.add();
+            sp.tick = foreigntick;
+            sp.kind = inputsplice::SAVED;
             sp.wallms = br.wallms;
         }
     }
@@ -315,6 +325,9 @@ namespace game
     // lifestart: start of the current life, one of lives, which also keeps the life starts that
     // saved states still refer to
     static statestart savedstart;
+    // what the menu shows of the saved state, and its name if it came from a named state ("" a quick save)
+    static statedetails saveddetails;
+    static string savedname = "";
     static vector<statestart *> lives;
     static const statestart nolife;
     static bool lifepending = false, lifesaved = false, chainpending = false;
@@ -390,10 +403,163 @@ namespace game
         return true;
     }
 
+    // A state saved before this map load or client launch. Its history isn't in this session's tree, so the
+    // recording starts anew from it, as a replay from a saved state does, and the load is a splice at its tick:
+    // runs from it are segmented. Afterwards st is the tree's root and loads as an ordinary saved state.
+    static bool loadforeignstate(statestart &st)
+    {
+        fpsent &d = *player1;
+        bool keys[6] = { d.k_left, d.k_right, d.k_forward, d.k_backward, d.k_up, d.k_down };
+        schar move = d.move, strafe = d.strafe, vertical = d.vertical;
+        bool jumping = d.jumping, attacking = d.attacking;
+        bool record = !replaying && !recordingoff && recording.attempts.length();
+        if(record) witnessstop("a state was loaded");
+        hubviewstop();
+        DELETEP(nextview);
+        chainpending = false;
+        if(!restorestate(st.state)) return false;
+        lifestart = NULL;
+        lifesaved = false;
+        autostates.deletecontents();
+        if(record)
+        {
+            inputattempt &rec = recording.last();
+            loopv(rec.events) DELETEA(rec.events[i].cmd);
+            rec.events.setsize(0);
+            rec.hashes.setsize(0);
+            rec.raw.setsize(0);
+            rec.aids.setsize(0);
+            rec.splices.setsize(0);
+            rec.timing.setsize(0);
+            loopv(rec.settings) loopj(NUMSIMSETTINGS) if(!strcmp(rec.settings[i].name, simsettings[j])) rec.settings[i].value = st.settings[j];
+            rec.snapshot = st.state;
+            rec.starttick = rec.ticks = st.tick;
+            resetbranches();
+            branches[0]->wallms = tellsrunms();
+            foreigntick = st.tick;
+            addchain(rec, curbranch, st.tick);
+            st.branch = curbranch;
+            st.life = NULL;
+            st.ghostnode = st.ghostgen = -1;
+            tellsload();
+            onlinelifeoffrecord("a saved state was loaded");
+        }
+        d.k_left = keys[0]; d.k_right = keys[1]; d.k_forward = keys[2]; d.k_backward = keys[3]; d.k_up = keys[4]; d.k_down = keys[5];
+        d.move = move; d.strafe = strafe; d.vertical = vertical;
+        d.jumping = jumping; d.attacking = attacking;
+        return true;
+    }
+
     static void loadautostate();
     static void loaddoorstate();
 
-    bool loadsavedstate() { return savedstart.valid() && loadlivestate(savedstart, inputsplice::SAVED); }
+    bool loadsavedstate()
+    {
+        if(!savedstart.valid()) return false;
+        return savedstart.branch < 0 ? loadforeignstate(savedstart) : loadlivestate(savedstart, inputsplice::SAVED);
+    }
+
+    // makes a state from outside this session the saved state: loadstate loads it
+    static void pickforeignstate(const vector<uchar> &state, int tick, const int *settings, const statedetails &details, const char *name)
+    {
+        savedstart.clear();
+        savedstart.state = state;
+        savedstart.tick = tick;
+        memcpy(savedstart.settings, settings, sizeof(savedstart.settings));
+        saveddetails = details;
+        copystring(savedname, name);
+        setsavedstatedata(state, tick);
+    }
+
+    int statesettingcount() { return NUMSIMSETTINGS; }
+    const char *statesettingname(int i) { return simsettings[i]; }
+    // a setting a state file doesn't hold: the value states had before the setting existed
+    int statesettingabsent(int i)
+    {
+        loopj(NUMLATESETTINGS) if(!strcmp(latesettings[j].name, simsettings[i])) return latesettings[j].absent;
+        return 0;
+    }
+
+    bool copysavedstate(statecopy &c)
+    {
+        if(!savedstart.valid()) return false;
+        c.state = savedstart.state;
+        c.tick = savedstart.tick;
+        c.settings.setsize(0);
+        loopi(NUMSIMSETTINGS) c.settings.add(savedstart.settings[i]);
+        c.details = saveddetails;
+        copystring(c.name, savedname);
+        return true;
+    }
+
+    void pickstatecopy(const statecopy &c)
+    {
+        int settings[NUMSIMSETTINGS];
+        loopi(NUMSIMSETTINGS) settings[i] = c.settings.inrange(i) ? c.settings[i] : statesettingabsent(i);
+        pickforeignstate(c.state, c.tick, settings, c.details, c.name);
+    }
+
+    // The saved state of each map left since the client started, so that it is the saved state again when
+    // the map (the same version, in the same mode) is played again.
+    struct mapsavedstate
+    {
+        string map;
+        int mode;
+        uint crc, savedat;
+        vector<uchar> state;
+        int tick, settings[NUMSIMSETTINGS];
+        statedetails details;
+        string name;
+    };
+    static vector<mapsavedstate *> mapsavedstates;
+    static const int MAXMAPSAVEDSTATES = 64;
+    // the map being loaded: until its load is done the client still reports the one before
+    static string mapbeingloaded = "";
+
+    static void keepmapsavedstate()
+    {
+        if(!savedstart.valid() || !getclientmap()[0]) return;
+        const char *map = getclientmap();
+        loopv(mapsavedstates) if(!strcmp(mapsavedstates[i]->map, map) && mapsavedstates[i]->mode == gamemode) delete mapsavedstates.remove(i--);
+        if(mapsavedstates.length() >= MAXMAPSAVEDSTATES) delete mapsavedstates.remove(0);
+        mapsavedstate &m = *mapsavedstates.add(new mapsavedstate);
+        copystring(m.map, map);
+        m.mode = gamemode;
+        m.crc = getmapcrc();
+        m.savedat = uint(time(NULL));
+        m.state = savedstart.state;
+        m.tick = savedstart.tick;
+        memcpy(m.settings, savedstart.settings, sizeof(m.settings));
+        m.details = saveddetails;
+        copystring(m.name, savedname);
+    }
+
+    // after a map load; tell: say so in the console
+    void pickmapsavedstate(bool tell)
+    {
+        if(replaying) return;
+        const char *map = mapbeingloaded;
+        uint crc = getmapcrc();
+        loopv(mapsavedstates)
+        {
+            const mapsavedstate &m = *mapsavedstates[i];
+            if(strcmp(m.map, map) || m.mode != gamemode || m.crc != crc) continue;
+            pickforeignstate(m.state, m.tick, m.settings, m.details, m.name);
+            if(tell) conoutf("\f2the state saved on %s earlier is the saved state again", map);
+            return;
+        }
+    }
+
+    bool havesavedstate() { return savedstart.valid(); }
+    bool savedstateinfo(statedetails &d, const char *&name)
+    {
+        if(!savedstart.valid()) return false;
+        d = saveddetails;
+        name = savedname;
+        return true;
+    }
+    int mapsavedstatecount() { return mapsavedstates.length(); }
+    void clearmapsavedstates() { mapsavedstates.deletecontents(); }
 
     // the save and load requests of savestate, loadstate and loadautostate, at a tick boundary
     void runstateops()
@@ -408,10 +574,32 @@ namespace game
             savedstart.life = lifestart;
             ghostpathmark(savedstart.ghostnode, savedstart.ghostgen);
             readsettings(savedstart.settings);
+            savedname[0] = '\0';
+            saveddetails = statedetails();
+            saveddetails.savedat = uint(time(NULL));
+            bool running = false;
+            int ticks = runtimerticks(running);
+            saveddetails.runms = running ? ticks*SIMTICK : -1;
+            saveddetails.health = player1->health;
+            saveddetails.armour = player1->armour;
+            saveddetails.armourtype = player1->armourtype;
+            saveddetails.gun = player1->gunselect;
+            saveddetails.ammo = player1->ammo[player1->gunselect];
             if(!replaying && !recordingoff) tellssave();
         }
         if(autoloadpending) { autoloadpending = false; loadautostate(); }
         loaddoorstate();
+    }
+
+    // a request from a key or the console runs between ticks, when an online life's world is not the
+    // active one: it is entered for the request
+    void runstateopsnow()
+    {
+        if(insimtick) return;
+        bool enter = lifesession && !lifelocal;
+        if(enter) lifeenter();
+        runstateops();
+        if(enter) lifeleave();
     }
 
     static bool havebots()
@@ -555,7 +743,7 @@ namespace game
     static void requestdoor(int i)
     {
         doorloadpending = i;
-        if(!insimtick) runstateops();
+        runstateopsnow();
     }
     ICOMMAND(doorcheckpoint, "i", (int *n), requestdoor(*n - 1));
     ICOMMAND(nextdoor, "", (), requestdoor(doorcurrent + 1));
@@ -641,7 +829,7 @@ namespace game
         }
         conoutf(CON_ERROR, "no earlier auto state");
     }
-    ICOMMAND(loadautostate, "", (), { autoloadpending = true; if(!insimtick) runstateops(); });
+    ICOMMAND(loadautostate, "", (), { autoloadpending = true; runstateopsnow(); });
 
     static bool recordingstarted()
     {
@@ -1932,7 +2120,11 @@ namespace game
         autostates.deletecontents();
         autoloadpending = false;
         cleardoorstates();
+        keepmapsavedstate();
+        copystring(mapbeingloaded, name);
         savedstart.clear();
+        savedname[0] = '\0';
+        saveddetails = statedetails();
         resetbranches();
         clearevents(pending);
         curtick = 0;
@@ -2483,6 +2675,7 @@ namespace game
         instantresetting = true;
         inputmapstart(map, mode);
         instantresetting = false;
+        pickmapsavedstate(false);
         if(!restorereplaystart(start)) { conoutf(CON_ERROR, "the run's start could not be restored: loading the map"); changemap(map, mode); return; }
         seedMT(gameseed);
         readsettings(cursettings);

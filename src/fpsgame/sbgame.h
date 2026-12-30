@@ -20,6 +20,7 @@ extern bool takesnapshot(vector<uchar> &buf);
 extern bool restorestate(vector<uchar> &buf);
 extern void holdafterload();
 extern void runstateops();
+extern void runstateopsnow();
 extern void snapcycletick();
 extern bool loadsavedstate();
 extern void drawinputtimers(int w, int h);
@@ -29,6 +30,37 @@ extern void savestatemapstart();
 extern uint snapshotdigest();
 extern void snapcyclereport();
 extern const vector<uchar> &savedstatedata(int &tick);
+extern void setsavedstatedata(const vector<uchar> &state, int tick);
+// the saved state of each map left this client run, picked again when the map is (inputs.cpp)
+extern void pickmapsavedstate(bool tell);
+extern bool havesavedstate();
+// the saved state as the savestate menu and named state files hold it (inputs.cpp, namedstates.cpp)
+struct statedetails
+{
+    uint savedat; // unix time
+    int runms;    // run time at the state, -1 when no run was going
+    int health, armour, armourtype, gun, ammo; // ammo of the held gun
+    statedetails() : savedat(0), runms(-1), health(0), armour(0), armourtype(0), gun(0), ammo(0) {}
+};
+struct statecopy
+{
+    vector<uchar> state;
+    int tick;
+    vector<int> settings; // in the order of statesettingname
+    statedetails details;
+    string name;          // "" a quick save
+    statecopy() : tick(-1) { name[0] = '\0'; }
+};
+extern bool copysavedstate(statecopy &c);
+extern bool savedstateinfo(statedetails &d, const char *&name);
+extern void pickstatecopy(const statecopy &c);
+extern int statesettingcount();
+extern const char *statesettingname(int i);
+extern int statesettingabsent(int i);
+extern int snapshotversion();
+extern void requestloadstate();
+extern int mapsavedstatecount();
+extern void clearmapsavedstates();
 extern bool restorereplaystart(vector<uchar> &buf);
 
 // dethash

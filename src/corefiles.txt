@@ -56,6 +56,7 @@ fpsgame/stats.cpp
 fpsgame/tells.cpp
 fpsgame/practice.cpp
 fpsgame/loadout.cpp
+fpsgame/namedstates.cpp
 shared/detmath.h
 shared/hubproto.h
 shared/noise.cpp

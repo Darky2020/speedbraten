@@ -182,7 +182,8 @@ CLIENT_OBJS= \
 	fpsgame/flagboards.o \
 	fpsgame/inputdisplay.o \
 	fpsgame/practice.o \
-	fpsgame/loadout.o
+	fpsgame/loadout.o \
+	fpsgame/namedstates.o
 
 # BASE=vanilla and BASE=wcng build speedbraten on plain Sauerbraten or wc-ng source (ports/), without
 # p1xbraten's files; wc-ng's libraries come from WCNGDEPS (tools/wcngdeps.sh)

@@ -165,6 +165,7 @@ namespace game
         ROW(G_PRACTICE, "Save states", "Save state", C_KEYS, "savestate", 0, NULL, "savestate bind", "Saves where you are and how you move."),
         ROW(G_PRACTICE, "Save states", "Load saved state", C_KEYS, "loadstate", 0, NULL, "loadstate bind", "Goes back to the saved state."),
         ROW(G_PRACTICE, "Save states", "Step back", C_KEYS, "loadautostate", 0, NULL, "auto state undo bind", "Goes back to the last auto state."),
+        ROW(G_PRACTICE, "Save states", "Savestate menu", C_KEYS, "savestates", 0, NULL, "savestates named menu bind", "Opens the menu of named save states."),
         ROW(G_PRACTICE, "Save states", "Auto state every", C_FIELD, "autostateinterval", 0, "%.0f ms", "save state savestate", "A state is saved this often; step back loads the last one. 0: never."),
         ROW(G_PRACTICE, "Save states", "Auto states kept", C_FIELD, "autostatecount", 0, "%.0f", "save state savestate", "How many auto states step back can go through."),
         ROW(G_PRACTICE, "Save states", "Wait after load", C_FIELD, "loadstatedelay", 0, "%.0f ms", "freeze pause savestate", "After loading a state, you stand still this long before it plays on."),
