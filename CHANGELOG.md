@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.6
+
+- Settings profiles: swap settings and binds; default stays shared with other clients.
+- Named save states: a savestate menu keeps states across maps and restarts.
+- A map's saved state comes back when you play the map again.
+- Race servers: reset and practice assists work in an online life; assisted runs stay off the record.
+- Race servers: save and load state keys work again.
+- Option to not get the server's map after leaving edit mode.
+- Video render needs ffmpeg; the settings link to a download.
+- Keys for recent maps, the board, the split editor and visualizers on / off.
+- Race start settings say "playerstart".
+
 ## v0.4.5
 
 - Splits: a split can have several triggers; the first one reached times it.
