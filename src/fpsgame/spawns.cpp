@@ -338,16 +338,16 @@ namespace game
         {
             bool on = sbui::panelactive(), race = inracenow();
             int count = countplayerstarts(), start = racestart;
-            float fit = min(1.0f, 0.3f*sw/pt(316));
+            float fit = min(1.0f, 0.3f*sw/pt(376));
             sbui::zoom(fit);
-            float w = pt(300), h = pt(14) + pt(50) + (race ? 0 : pt(50)) + pt(50) + pt(40) + pt(16);
+            float w = pt(360), h = pt(14) + pt(50) + (race ? 0 : pt(50)) + pt(50) + pt(40) + pt(16);
             float x = sw - w - pt(16), y = (sh - h)/2;
             box card(x, y, w, h);
             if(!on) sbui::fade(0.5f);
             sbui::fill(card, CARD, on ? 245 : 190, pt(14));
             sbui::outline(card, max(pt(1.5f), 1.0f), on ? PINK : CONTROLHOVER, 255, pt(14));
             float px = x + pt(16), pw = w - pt(32), cy = y + pt(14);
-            sbui::text("race start", px, cy, pt(24), 0xFFFFFF);
+            sbui::text("race playerstart", px, cy + pt(2), pt(22), 0xFFFFFF);
             if(sbui::iconbutton(box(px + pw - pt(34), cy, pt(34), pt(34)), "x", "", pt(15), CONTROL, TEXT, CONTROLHOVER))
             {
                 sbui::showpanel(NULL);
@@ -383,7 +383,7 @@ namespace game
             float cs = pt(19), ch = pt(40), bw = pt(40), gap = pt(8);
             float rw = sbui::textwidth("random", cs) + pt(28), mw = pw - rw - gap - 2*bw;
             string mid;
-            if(start < 0) formatstring(mid, "%d starts", count); else formatstring(mid, "%d of %d", start + 1, count);
+            if(start < 0) formatstring(mid, "all %d", count); else formatstring(mid, "%d of %d", start + 1, count);
             if(sbui::button(box(px, cy, rw, ch), "random", cs, start < 0 ? PINK : CONTROL, TEXT, start < 0 ? PINKHOVER : CONTROLHOVER) && race && start >= 0) choose(-1);
             float bx = px + rw + gap;
             if(sbui::button(box(bx, cy, bw, ch), "<", cs, CONTROL, TEXT, CONTROLHOVER) && race && count) choose(start <= 0 ? count - 1 : start - 1);

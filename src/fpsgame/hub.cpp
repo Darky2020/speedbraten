@@ -2651,6 +2651,7 @@ namespace game
         string name;
         copystring(name, map[0] ? map : runmap());
         if(!name[0]) { conoutf(CON_ERROR, "board: name a map"); return; }
+        if(!map[0] && mappageshown(name)) { sbui::closescreen(); return; }
         if(const char *first = campaignfirst(name))
         {
             defformatstring(cmd, "mappage %s campaign -3", escapestring(first)); // -3: SP

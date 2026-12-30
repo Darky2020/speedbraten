@@ -112,6 +112,7 @@ extern const char *runlabel(const char *map);
 // so a race map has one board, kept as mode 0
 inline int boardmode(const char *kind, int mode) { return kind && !strcmp(kind, "race") ? 0 : mode; }
 extern const char *campaignfirst(const char *map);
+extern bool mappageshown(const char *map);
 extern int campaigncount();
 extern const char *campaignname(int i);
 extern const char *campaignmapat(int i, int j); // NULL past the campaign's last map

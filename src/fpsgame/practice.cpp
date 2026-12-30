@@ -944,6 +944,12 @@ namespace game
         lookedframe = -1;
     }
     COMMANDN(practicebouncefreeze, freezebounceedge, "");
+
+    ICOMMAND(togglevisualizers, "", (),
+    {
+        execute(practicevisualizers ? "practicevisualizers 0" : "practicevisualizers 1");
+        conoutf("visualizers: %s", practicevisualizers ? "on" : "off");
+    });
     ICOMMAND(practicebouncefrozen, "", (), intret(bouncefrozen ? 1 : 0));
 
     // the share of horizontal speed an approach loses sliding into the side

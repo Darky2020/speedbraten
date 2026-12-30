@@ -132,9 +132,9 @@ namespace game
         ROW(G_RUNS, "Flagruns", "Board height above the flag", C_STEPS, "flagboardheight", 5, "%.0f", "", "How high above the flag's base the board floats."),
         ROW(G_RUNS, "Flagruns", "Boards visible within", C_STEPS, "maxparticletextdistance", 32, "%.0f", "distance far", "How far away flag boards show. This also sets how far away player names show."),
         ROW(G_RUNS, "Races", "Race rules in ffa / coop edit (next map)", C_TOGGLE, "racerules", 0, NULL, "race", "Maps with a race finish play as races. Takes effect on the next map."),
-        SPECIAL(G_RUNS, "Races", "Race start", SP_RACESTART, "racestart", "spawn", "Which player start races begin from; random picks one each time."),
-        ROW2(G_RUNS, "Races", "Race start window", C_KEYS, "racestarts", 0, NULL, C_BUTTON, "sbuiclose; racestarts 1", 0, "open", "spawn start pick playerstart key bind", "A side panel to choose the race start, or pick one in the world with the crosshair."),
-        ROW(G_RUNS, "Races", "Pick race start in world", C_KEYS, "racestartpick", 0, NULL, "spawn start pick playerstart crosshair key bind", "Marks every start; click the one under the crosshair. The key again cancels."),
+        SPECIAL(G_RUNS, "Races", "Race playerstart", SP_RACESTART, "racestart", "spawn", "Which playerstart races begin from; random picks one each time."),
+        ROW2(G_RUNS, "Races", "Race playerstart window", C_KEYS, "racestarts", 0, NULL, C_BUTTON, "sbuiclose; racestarts 1", 0, "open", "spawn start pick playerstart key bind", "A side panel to choose the race playerstart, or pick one in the world with the crosshair."),
+        ROW(G_RUNS, "Races", "Pick race playerstart in world", C_KEYS, "racestartpick", 0, NULL, "spawn start pick playerstart crosshair key bind", "Marks every playerstart; click the one under the crosshair. The key again cancels."),
         ROW(G_RUNS, "Races", "Downloaded maps first", C_TOGGLE, "hubmapsfirst", 0, NULL, "hub maps download", "Maps from the hub are used before your own copies of the same name."),
         ROW(G_RUNS, "Singleplayer", "Hide dead monsters", C_TOGGLE, "hidedeadmonsters", 0, NULL, "sp campaign corpses", "Dead monsters vanish at once."),
         SPECIAL(G_RUNS, "Split sets", "Split set", SP_SPLITSETS, NULL, "checkpoint", "The set of splits your runs are timed against."),
@@ -145,6 +145,7 @@ namespace game
         ROW(G_PRACTICE, "Movement", "Auto jump", C_TOGGLE, "practiceautojump", 0, NULL, "bhop hold space jump", "Holding jump jumps again as soon as you land. Runs using it don't count."),
         ROW(G_PRACTICE, "Movement", "Forward boost", C_TOGGLE, "practiceboostforward", 0, NULL, "kickback shotgun rifle chaingun pistol boost", "Shotgun, chaingun, rifle and pistol push you where you aim. Runs using it don't count."),
         ROW(G_PRACTICE, "Visualizers", "Practice visualizers", C_TOGGLE, "practicevisualizers", 0, NULL, "practice helpers show", "Turns on everything ticked below. Not saved: every launch starts with it off."),
+        ROW(G_PRACTICE, "Visualizers", "Visualizers on / off key", C_KEYS, "togglevisualizers", 0, NULL, "practice visualizers helpers bind", "Turns the practice visualizers on or off."),
         ROW(G_PRACTICE, "Map materials", "Clip", C_TOGGLE, "practiceclip", 0, NULL, "material", "Shows clip material (invisible walls that block players) outside edit mode."),
         ROW(G_PRACTICE, "Map materials", "Noclip", C_TOGGLE, "practicenoclip", 0, NULL, "material", "Shows noclip material (geometry you pass through) outside edit mode."),
         ROW(G_PRACTICE, "Map materials", "Death", C_TOGGLE, "practicedeath", 0, NULL, "material kill", "Shows death material (kills you on touch) outside edit mode."),
@@ -187,17 +188,22 @@ namespace game
         ROW(G_CONTROLS, "Restart and respawn", "Instant reset", C_TOGGLE, "speedruninstantreset", 0, NULL, "reset", "Restarts without loading the map again when it can. Off: every reset loads the map."),
         ROW(G_CONTROLS, "Restart and respawn", "Loading screen for", C_FIELD, "speedrunresetload", 0, "%.0f ms", "reset", "A short loading screen on an instant reset, so you can already press keys for the run's start: keys pressed meanwhile are held on its first tick. 0: no loading screen."),
         ROW(G_CONTROLS, "Restart and respawn", "Suicide + respawn", C_KEYS, "speedrunrespawn", 0, NULL, "kill bind", "Suicides and respawns at once."),
-        ROW(G_CONTROLS, "Restart and respawn", "Race start window", C_KEYS, "racestarts", 0, NULL, "spawn start pick playerstart key bind", "Opens or closes the race start window."),
-        ROW(G_CONTROLS, "Restart and respawn", "Pick race start in world", C_KEYS, "racestartpick", 0, NULL, "spawn start pick playerstart crosshair key bind", "Marks every start; click the one under the crosshair. The key again cancels."),
+        ROW(G_CONTROLS, "Restart and respawn", "Race playerstart window", C_KEYS, "racestarts", 0, NULL, "spawn start pick playerstart key bind", "Opens or closes the race playerstart window."),
+        ROW(G_CONTROLS, "Restart and respawn", "Pick race playerstart in world", C_KEYS, "racestartpick", 0, NULL, "spawn start pick playerstart crosshair key bind", "Marks every playerstart; click the one under the crosshair. The key again cancels."),
         ROW2(G_CONTROLS, "Restart and respawn", "Set team spawn", C_KEYS, "setspawn", 0, NULL, C_BUTTON, "clearspawn", 0, "clear", "spawn point key bind flagrun", "The key saves where you stand as your team's spawn; clear forgets it."),
         ROW(G_CONTROLS, "Save state keys", "Save state", C_KEYS, "savestate", 0, NULL, "savestate bind", "Saves where you are and how you move."),
         ROW(G_CONTROLS, "Save state keys", "Load saved state", C_KEYS, "loadstate", 0, NULL, "loadstate bind", "Goes back to the saved state."),
         ROW(G_CONTROLS, "Save state keys", "Step back", C_KEYS, "loadautostate", 0, NULL, "auto state undo bind", "Goes back to the last auto state."),
+        ROW(G_CONTROLS, "Save state keys", "Savestate menu", C_KEYS, "savestates", 0, NULL, "savestates named menu bind", "Opens the menu of named save states."),
         ROW(G_CONTROLS, "Ghost and practice keys", "Show / hide ghosts", C_KEYS, "toggleghosts", 0, NULL, "ghost bind", "Shows or hides your ghost and lobby ghosts together."),
+        ROW(G_CONTROLS, "Ghost and practice keys", "Visualizers on / off", C_KEYS, "togglevisualizers", 0, NULL, "practice visualizers helpers bind", "Turns the practice visualizers on or off."),
         ROW(G_CONTROLS, "Ghost and practice keys", "Freeze bounce edge", C_KEYS, "practicebouncefreeze", 0, NULL, "bounce freeze bind", "Freezes the bounce edge you look at, or lets it follow your view again."),
         ROW(G_CONTROLS, "Screen keys", "Settings", C_KEYS, "settings", 0, NULL, "options menu bind", "Opens and closes this screen."),
         ROW(G_CONTROLS, "Screen keys", "Hub view", C_KEYS, "hubview", 0, NULL, "online players bind", "Opens and closes the hub view."),
         ROW(G_CONTROLS, "Screen keys", "Replays", C_KEYS, "replays", 0, NULL, "demo browser bind", "Opens and closes the replays screen."),
+        ROW(G_CONTROLS, "Screen keys", "Recent maps", C_KEYS, "recent", 0, NULL, "maps played history bind", "Opens and closes your recently played maps."),
+        ROW(G_CONTROLS, "Screen keys", "Board", C_KEYS, "board", 0, NULL, "leaderboard records map page bind", "Opens and closes the current map's board."),
+        ROW(G_CONTROLS, "Screen keys", "Split editor", C_KEYS, "splitedit", 0, NULL, "splits zones bind", "Shows and hides the split editor panel."),
         ROW(G_CONTROLS, "Screen keys", "HUD editor", C_KEYS, "hudedit", 0, NULL, "hud layout move bind", "Opens and closes the HUD editor."),
 
         ROW(G_REPLAYS, "Saving", "Save replays automatically", C_TOGGLE, "replayautosave", 0, NULL, "demo record", "Every run is saved as a replay."),
@@ -1038,7 +1044,7 @@ namespace game
                 if(!draw) return rh;
                 int start = getvar("racestart"), count = csint("racestartcount");
                 string mid;
-                if(start < 0) formatstring(mid, "%d starts", count); else formatstring(mid, "%d of %d", start + 1, count);
+                if(start < 0) formatstring(mid, "all %d", count); else formatstring(mid, "%d of %d", start + 1, count);
                 float mw = max(sbui::textwidth(mid, cs), sbui::textwidth("888 of 888", cs)) + pt(16), bw = pt(34);
                 float rw = sbui::textwidth("random", cs) + pt(24), x = right - (rw + pt(10) + bw + mw + bw);
                 if(sbui::button(box(x, cy - ch/2, rw, ch), "random", cs, start < 0 ? 0xE05A7A : 0x2A3142, 0xF2F4F8, start < 0 ? 0xEE7A94 : 0x3A4459)) sbui::run("sb_racestart -1");

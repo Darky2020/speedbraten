@@ -1071,7 +1071,7 @@ namespace game
     {
         const char *open = sbui::openscreenname();
         bool isopen = open && !strcmp(open, "maps");
-        if(!what[0] && isopen && !pagemap[0]) { sbui::closescreen(); return; }
+        if(isopen && !pagemap[0] && (!what[0] || (!strcmp(what, "recent") && kind == KIND_RECENT))) { sbui::closescreen(); return; }
         if(!strcmp(what, "flagrun")) kind = KIND_FLAGRUN;
         else if(!strcmp(what, "race")) kind = KIND_RACE;
         else if(!strcmp(what, "sp") || !strcmp(what, "singleplayer")) kind = KIND_SP;
@@ -1085,6 +1085,12 @@ namespace game
     }
     ICOMMAND(maps, "s", (char *what), mapscmd(what));
     ICOMMAND(recent, "", (), mapscmd("recent"));
+
+    bool mappageshown(const char *map)
+    {
+        const char *open = sbui::openscreenname();
+        return open && !strcmp(open, "maps") && pagemap[0] && !strcasecmp(pagemap, map);
+    }
 
     // mappage map kind mode: opens a map's page; kind flagrun, race or campaign
     static void mappagecmd(const char *map, const char *k, int mode)
