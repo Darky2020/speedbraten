@@ -906,6 +906,8 @@ namespace sbui
     static int submittedid = -1; // the field Enter was pressed in this frame
 
     bool submitted(int id) { return id >= 0 && submittedid == id; }
+    static int cancelledid = -1; // the field Esc left since the last frame
+    bool cancelled(int id) { return id >= 0 && cancelledid == id; }
 
     void focusfield(int id) { setfocus(id); }
     bool hasfocus(int id) { return focus == id; }
@@ -1475,6 +1477,7 @@ namespace sbui
         pruneanims();
         loopvrev(glides) if(glides[i].seen < frame) glides.removeunordered(i);
         pressed = released = false;
+        cancelledid = -1;
         wheelnotches = wheelpoints = 0;
         wheelstepped = false;
         glDisable(GL_BLEND);
@@ -1515,7 +1518,7 @@ namespace sbui
             case SDLK_ESCAPE:
                 if(!isdown) return true;
                 if(menuid >= 0) menuid = -1;
-                else if(focus >= 0) setfocus(-1);
+                else if(focus >= 0) { cancelledid = focus; setfocus(-1); }
                 else if(!screenlist().inrange(current)) setpanelactive(false);
                 else if(screenlist()[current].back && screenlist()[current].back()) {}
                 else if(history.length())
@@ -1561,6 +1564,8 @@ namespace sbui
     }
 
     ICOMMAND(sbuiclose, "", (), closescreen());
+    // Harness: puts the cursor at window pixel x y
+    ICOMMAND(harnesscursor, "ii", (int *x, int *y), { game::tellsharness(); cursorx = clamp(*x/max(float(scrw), 1.0f), 0.0f, 1.0f); cursory = clamp(*y/max(float(scrh), 1.0f), 0.0f, 1.0f); });
 }
 
 void sbuirender(int w, int h) { sbui::render(w, h); }

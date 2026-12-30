@@ -166,7 +166,15 @@
  }
  
  static bool initidents()
-@@ -2450,7 +2457,7 @@
+@@ -2438,6 +2445,7 @@
+ #ifndef STANDALONE
+ void writecfg(const char *name)
+ {
++    game::profilesoffscope profilesoff;
+     stream *f = openutf8file(path(name && name[0] ? name : game::savedconfig(), true), "w");
+     if(!f) return;
+     f->printf("// automatically written on exit, DO NOT MODIFY\n// delete this file to have %s overwrite these settings\n// modify settings in game, or put settings in %s to override anything\n\n", game::defaultconfig(), game::autoexec());
+@@ -2450,7 +2458,7 @@
      loopv(ids)
      {
          ident &id = *ids[i];
@@ -175,10 +183,11 @@
          {
              case ID_VAR: f->printf("%s %d\n", escapeid(id), *id.storage.i); break;
              case ID_FVAR: f->printf("%s %s\n", escapeid(id), floatstr(*id.storage.f)); break;
-@@ -2476,7 +2483,22 @@
+@@ -2475,6 +2483,21 @@
+     }
      f->printf("\n");
      writecompletions(f);
-     delete f;
++    delete f;
 +    f = openutf8file(path(game::modconfig(), true), "w");
 +    if(!f) return;
 +    f->printf("// automatically written on exit, DO NOT MODIFY\n\n");
@@ -190,15 +199,13 @@
 +            case ID_VAR: f->printf("%s %d\n", escapeid(id), *id.storage.i); break;
 +            case ID_FVAR: f->printf("%s %s\n", escapeid(id), floatstr(*id.storage.f)); break;
 +            case ID_SVAR: f->printf("%s %s\n", escapeid(id), escapestring(*id.storage.s)); break;
- }
++}
 +    }
 +    f->printf("\n");
-+    delete f;
-+}
+     delete f;
+ }
  
- COMMAND(writecfg, "s");
- #endif
-@@ -3218,13 +3240,13 @@
+@@ -3218,13 +3241,13 @@
  ICOMMAND(mod, "ii", (int *a, int *b), intret(*b ? *a % *b : 0));
  ICOMMAND(divf, "ff", (float *a, float *b), floatret(*b ? *a / *b : 0));
  ICOMMAND(modf, "ff", (float *a, float *b), floatret(*b ? fmod(*a, *b) : 0));
@@ -219,7 +226,7 @@
  ICOMMAND(sqrt, "f", (float *a), floatret(sqrt(*a)));
  ICOMMAND(pow, "ff", (float *a, float *b), floatret(pow(*a, *b)));
  ICOMMAND(loge, "f", (float *a), floatret(log(*a)));
-@@ -3433,6 +3455,20 @@
+@@ -3433,6 +3456,20 @@
  };
  vector<sleepcmd> sleepcmds;
  
@@ -240,7 +247,7 @@
  void addsleep(int *msec, char *cmd)
  {
      sleepcmd &s = sleepcmds.add();
-@@ -3444,8 +3480,11 @@
+@@ -3444,8 +3481,11 @@
  
  COMMANDN(sleep, addsleep, "is");
  
@@ -252,7 +259,7 @@
      loopv(sleepcmds)
      {
          sleepcmd &s = sleepcmds[i];
-@@ -3458,11 +3497,29 @@
+@@ -3458,11 +3498,29 @@
              execute(cmd);
              identflags = oldflags;
              delete[] cmd;
@@ -282,7 +289,7 @@
  void clearsleep(bool clearoverrides)
  {
      int len = 0;
-@@ -3474,6 +3531,8 @@
+@@ -3474,6 +3532,8 @@
      sleepcmds.shrink(len);
  }
  
@@ -757,13 +764,10 @@
  
      #ifdef __APPLE__
          static const int glversions[] = { 32, 20 };
-@@ -906,6 +977,53 @@
-         dx += event.motion.xrel;
-         dy += event.motion.yrel;
-         events.remove();
-+    }
-+}
-+
+@@ -909,6 +980,53 @@
+     }
+ }
+ 
 +#ifndef HEADLESS
 +// Harness: pushes an SDL event, which then goes through checkinput like a real one.
 +// kind: 0 key down, 1 key up (code = SDL keycode), 2 button down, 3 button up (code = SDL
@@ -808,9 +812,12 @@
 +        case SDL_BUTTON_X2 + 2: return -11;
 +        case SDL_BUTTON_X2 + 3: return -12;
 +        default: return 0;
-     }
- }
- 
++    }
++}
++
+ void checkinput()
+ {
+     if(interceptkeysym) clearinterceptkey();
 @@ -938,6 +1056,18 @@
  
              case SDL_KEYDOWN:
@@ -1074,15 +1081,16 @@
      
      identflags |= IDF_PERSIST;
      
-@@ -1307,6 +1526,7 @@
+@@ -1307,6 +1526,8 @@
          execfile(game::defaultconfig());
          writecfg(game::restoreconfig());
      }
 +    execfile(game::modconfig(), false);
++    game::profilesstart();
      execfile(game::autoexec(), false);
  
      identflags &= ~IDF_PERSIST;
-@@ -1338,6 +1558,11 @@
+@@ -1338,6 +1559,11 @@
  
      if(initscript) execute(initscript);
  
@@ -1094,7 +1102,7 @@
      initmumble();
      resetfpshistory();
  
-@@ -1346,47 +1571,87 @@
+@@ -1346,47 +1572,87 @@
  
      for(;;)
      {
@@ -1462,7 +1470,7 @@
          else g3d_addgui(guistack.last(), menupos, GUI_2D | GUI_FOLLOW);
 --- a/engine/movie.cpp
 +++ b/engine/movie.cpp
-@@ -8,10 +8,196 @@
+@@ -8,10 +8,197 @@
  //   kino - ok
  
  #include "engine.h"
@@ -5940,7 +5948,7 @@
  
 --- a/shared/igame.h
 +++ b/shared/igame.h
-@@ -25,6 +27,14 @@
+@@ -25,6 +25,14 @@
  namespace game
  {
      extern void parseoptions(vector<const char *> &args);
@@ -5955,7 +5963,7 @@
  
      extern void gamedisconnect(bool cleanup);
      extern void parsepacketclient(int chan, packetbuf &p);
-@@ -38,13 +48,17 @@
+@@ -38,13 +46,19 @@
      extern void changemap(const char *name);
      extern void forceedit(const char *name);
      extern bool ispaused();
@@ -5970,6 +5978,8 @@
      extern const char *restoreconfig();
      extern const char *defaultconfig();
 +    extern const char *modconfig();
++    extern void profilesstart();
++    struct profilesoffscope { profilesoffscope(); ~profilesoffscope(); };
      extern const char *autoexec();
      extern const char *savedservers();
      extern void loadconfigs();

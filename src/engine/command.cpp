@@ -2494,6 +2494,7 @@ bool validateblock(const char *s)
 #ifndef STANDALONE
 void writecfg(const char *name)
 {
+    game::profilesoffscope profilesoff;
     stream *f = openutf8file(path(name && name[0] ? name : game::savedconfig(), true), "w");
     if(!f) return;
     f->printf("// automatically written on exit, DO NOT MODIFY\n// delete this file to have %s overwrite these settings\n// modify settings in game, or put settings in %s to override anything\n\n", game::defaultconfig(), game::autoexec());

@@ -166,7 +166,15 @@
  }
  
  static bool initidents()
-@@ -2578,7 +2585,7 @@
+@@ -2562,6 +2569,7 @@
+ 
+ void writecfg(const char *name)
+ {
++    game::profilesoffscope profilesoff;
+     stream *f = openutf8file(path(name && name[0] ? name : game::savedconfig(), true), "w");
+     if(!f) return;
+     if(!writemodvars) f->printf("// automatically written on exit, DO NOT MODIFY\n// delete this file to have %s overwrite these settings\n// modify settings in game, or put settings in %s to override anything\n\n", game::defaultconfig(), game::autoexec()); //NEW if(!writemodvars)
+@@ -2578,7 +2586,7 @@
          if((id.flags&IDF_MODVAR) && !writemodvars) continue; //NEW
          if(!(id.flags&IDF_MODVAR) && writemodvars) continue; //NEW
          if((id.flags&IDF_IGNOREVAR)) continue; //NEW
@@ -175,7 +183,7 @@
          {
              case ID_VAR: f->printf("%s %d\n", escapeid(id), *id.storage.i); break;
              case ID_FVAR: f->printf("%s %s\n", escapeid(id), floatstr(*id.storage.f)); break;
-@@ -2615,6 +2622,23 @@
+@@ -2615,6 +2623,23 @@
      f->printf("\n");
      writecompletions(f);
      delete f;
@@ -199,7 +207,7 @@
      //NEW
      if(!writemodvars)
      {
-@@ -3415,13 +3439,13 @@
+@@ -3415,13 +3440,13 @@
  COMMANDN(roundf, roundf_, "fi");
  #endif //STANDALONE
  //NEW END
@@ -220,7 +228,7 @@
  ICOMMAND(sqrt, "f", (float *a), floatret(sqrt(*a)));
  ICOMMAND(pow, "ff", (float *a, float *b), floatret(pow(*a, *b)));
  ICOMMAND(loge, "f", (float *a), floatret(log(*a)));
-@@ -3640,6 +3664,20 @@
+@@ -3640,6 +3665,20 @@
  };
  vector<sleepcmd> sleepcmds;
  
@@ -241,7 +249,7 @@
  void addsleep(int *msec, char *cmd)
  {
      sleepcmd &s = sleepcmds.add();
-@@ -3651,8 +3689,11 @@
+@@ -3651,8 +3690,11 @@
  
  COMMANDN(sleep, addsleep, "is");
  
@@ -253,7 +261,7 @@
      loopv(sleepcmds)
      {
          sleepcmd &s = sleepcmds[i];
-@@ -3665,11 +3706,29 @@
+@@ -3665,11 +3707,29 @@
              execute(cmd);
              identflags = oldflags;
              delete[] cmd;
@@ -283,7 +291,7 @@
  void clearsleep(bool clearoverrides)
  {
      int len = 0;
-@@ -3681,6 +3740,8 @@
+@@ -3681,6 +3741,8 @@
      sleepcmds.shrink(len);
  }
  
@@ -760,13 +768,10 @@
  
      #ifdef __APPLE__
          static const int glversions[] = { 32, 20 };
-@@ -926,6 +997,53 @@
-         dx += event.motion.xrel;
-         dy += event.motion.yrel;
-         events.remove();
-+    }
-+}
-+
+@@ -929,6 +1000,53 @@
+     }
+ }
+ 
 +#ifndef HEADLESS
 +// Harness: pushes an SDL event, which then goes through checkinput like a real one.
 +// kind: 0 key down, 1 key up (code = SDL keycode), 2 button down, 3 button up (code = SDL
@@ -811,9 +816,12 @@
 +        case SDL_BUTTON_X2 + 2: return -11;
 +        case SDL_BUTTON_X2 + 3: return -12;
 +        default: return 0;
-     }
- }
- 
++    }
++}
++
+ void checkinput()
+ {
+     if(interceptkeysym) clearinterceptkey();
 @@ -958,6 +1076,18 @@
  
              case SDL_KEYDOWN:
@@ -1018,15 +1026,16 @@
  
      identflags |= IDF_PERSIST;
  
-@@ -1530,6 +1732,7 @@
+@@ -1530,6 +1732,8 @@
      }
      mod::chat::setupbinds();           //NEW
      mod::wcautocheckversion();         //NEW
 +    execfile(game::modconfig(), false);
++    game::profilesstart();
      execfile(game::autoexec(), false);
      loadhistory();                     //NEW
      mod::chat::init();                 //NEW
-@@ -1566,6 +1769,11 @@
+@@ -1566,6 +1770,11 @@
  
      mod::wcinfo(); //NEW
  
@@ -1038,7 +1047,7 @@
      initmumble();
      resetfpshistory();
  
-@@ -1573,35 +1781,60 @@
+@@ -1573,35 +1782,60 @@
      ignoremousemotion();
  
      execfile(game::wcautoexec(), false); //NEW
@@ -1108,7 +1117,7 @@
  
          if(frames) updatefpshistory(elapsedtime);
          frames++;
-@@ -1610,20 +1843,29 @@
+@@ -1610,20 +1844,29 @@
          recomputecamera();
          updateparticles();
          updatesounds();
@@ -1401,7 +1410,7 @@
          else g3d_addgui(guistack.last(), menupos, GUI_2D | GUI_FOLLOW);
 --- a/engine/movie.cpp
 +++ b/engine/movie.cpp
-@@ -8,10 +8,196 @@
+@@ -8,10 +8,197 @@
  //   kino - ok
  
  #include "engine.h"
@@ -6006,7 +6015,7 @@
  
 --- a/shared/igame.h
 +++ b/shared/igame.h
-@@ -33,6 +35,14 @@
+@@ -33,6 +33,14 @@
      extern int filterservermod;
      //NEW END
      extern void parseoptions(vector<const char *> &args);
@@ -6021,7 +6030,7 @@
  
      extern void gamedisconnect(bool cleanup);
      extern void parsepacketclient(int chan, packetbuf &p);
-@@ -46,13 +56,17 @@
+@@ -46,13 +54,19 @@
      extern void changemap(const char *name);
      extern void forceedit(const char *name);
      extern bool ispaused();
@@ -6036,6 +6045,8 @@
      extern const char *restoreconfig();
      extern const char *defaultconfig();
 +    extern const char *modconfig();
++    extern void profilesstart();
++    struct profilesoffscope { profilesoffscope(); ~profilesoffscope(); };
      extern const char *autoexec();
      extern const char *wcautoexec(); //NEW
      extern const char *wcconfig(); //NEW

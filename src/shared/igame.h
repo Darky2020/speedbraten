@@ -58,6 +58,8 @@ namespace game
     extern const char *restoreconfig();
     extern const char *defaultconfig();
     extern const char *modconfig();
+    extern void profilesstart();
+    struct profilesoffscope { profilesoffscope(); ~profilesoffscope(); };
     extern const char *autoexec();
     extern const char *savedservers();
     extern void loadconfigs();

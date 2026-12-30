@@ -99,6 +99,7 @@ namespace sbui
     enum { FIELD_KEEPFOCUS = 1<<0 };
     extern bool textfield(int id, const box &b, char *buf, int maxlen, const char *placeholder, float size, int flags = 0);
     extern bool submitted(int id); // Enter was pressed in field id this frame
+    extern bool cancelled(int id); // Esc left field id this frame
     extern void focusfield(int id);
     extern bool hasfocus(int id);
     // the scroll offset of a list of contentheight drawn in view, changed by the wheel over it

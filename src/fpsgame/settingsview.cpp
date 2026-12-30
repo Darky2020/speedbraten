@@ -12,8 +12,19 @@ namespace game
     using sbui::box;
     using sbui::pt;
 
-    enum { G_DISPLAY = 0, G_GHOSTS, G_RUNS, G_PRACTICE, G_CONTROLS, G_REPLAYS, G_ONLINE, NUMGROUPS };
-    static const char * const groupnames[NUMGROUPS] = { "Display", "Ghosts", "Runs", "Practice", "Controls", "Replays", "Online" };
+    namespace profilesui
+    {
+        extern float tag(const char *var, const char *var2, const char *action, float x, float cy, bool draw);
+        extern float pickerwidth(float size);
+        extern void picker(const box &b, float size);
+        extern bool pickermenu();
+        extern void page(float x, float y, float w, float h);
+        extern bool back();
+        extern void opened();
+    }
+
+    enum { G_DISPLAY = 0, G_GHOSTS, G_RUNS, G_PRACTICE, G_CONTROLS, G_REPLAYS, G_ONLINE, G_PROFILES, NUMGROUPS };
+    static const char * const groupnames[NUMGROUPS] = { "Display", "Ghosts", "Runs", "Practice", "Controls", "Replays", "Online", "Profiles" };
 
     enum
     {
@@ -296,6 +307,42 @@ namespace game
 
     // what every row held when the screens were opened, for undo
     static char *opened[NUMROWS][2];
+
+    // a variable the settings screen shows as a setting
+    bool settingsrowvar(const char *name)
+    {
+        loopi(NUMROWS)
+        {
+            const settingrow &r = rows[i];
+            if(r.type1 != C_KEYS && r.type1 != C_BUTTON && r.type1 != C_SPECIAL && r.name1 && !strcmp(r.name1, name)) return true;
+            if(r.type2 && r.type2 != C_KEYS && r.type2 != C_BUTTON && r.name2 && !strcmp(r.name2, name)) return true;
+        }
+        return false;
+    }
+
+    // "section: label" of the row that sets var, else NULL; toggle: the row is an on/off switch
+    const char *settingsrowlabel(const char *var, bool &toggle)
+    {
+        static string buf;
+        loopi(NUMROWS)
+        {
+            const settingrow &r = rows[i];
+            bool first = r.type1 != C_KEYS && r.type1 != C_BUTTON && r.type1 != C_SPECIAL && r.name1 && !strcmp(r.name1, var),
+                 second = !first && r.type2 && r.type2 != C_KEYS && r.type2 != C_BUTTON && r.name2 && !strcmp(r.name2, var);
+            if(!first && !second) continue;
+            toggle = (first ? r.type1 : r.type2) == C_TOGGLE;
+            formatstring(buf, "%s: %s", r.section, r.label);
+            return buf;
+        }
+        return NULL;
+    }
+
+    // the label of the key row binding action, else NULL
+    const char *settingsbindlabel(const char *action)
+    {
+        loopi(NUMROWS) if(rows[i].type1 == C_KEYS && !strcmp(rows[i].name1, action)) return rows[i].label;
+        return NULL;
+    }
 
     static bool rowedited(int r)
     {
@@ -1228,6 +1275,26 @@ namespace game
         return sp == SP_PICTURES || sp == SP_BANDS;
     }
 
+    // the width of a row's controls; aw is the width of the axis letter put in front of each of an x / y pair
+    static float rowcontrolswidth(int r, float &aw)
+    {
+        const settingrow &row = rows[r];
+        float w1 = controlwidth(r, row.type1, row.name1, row.step1, row.fmt1);
+        float w2 = row.type2 ? controlwidth(r, row.type2, row.name2, row.step2, row.fmt2) : 0;
+        bool axes = row.type2 && row.name1 && row.name2 && row.name1[strlen(row.name1)-1] == 'x' && row.name2[strlen(row.name2)-1] == 'y';
+        aw = axes ? sbui::textwidth("x", pt(CONTROLSIZE)) + pt(8) : 0;
+        return aw + w1 + (w2 ? pt(14) + aw + w2 : 0);
+    }
+
+    // a row whose label and controls don't fit side by side gets its controls on a second line
+    static const float WRAPGAP = 16, CHANGEDMARK = 14;
+    static bool rowwraps(int r, float w)
+    {
+        if(rows[r].type1 == C_SPECIAL) return false;
+        float aw;
+        return sbui::textwidth(rows[r].label, pt(LABELSIZE)) + pt(CHANGEDMARK) + pt(WRAPGAP) + rowcontrolswidth(r, aw) > w;
+    }
+
     static float rowheight(int r, float w)
     {
         if(rows[r].type1 == C_SPECIAL)
@@ -1236,7 +1303,7 @@ namespace game
             float h = special(r, sp, box(0, 0, w, 0), false);
             return fullwidthspecial(r) ? pt(ROWH) - pt(8) + h : h;
         }
-        return pt(ROWH);
+        return rowwraps(r, w) ? 2*pt(ROWH) - pt(8) : pt(ROWH);
     }
 
     static const char *formatdefault(int r, int slot, char *out, int len)
@@ -1264,32 +1331,35 @@ namespace game
         const settingrow &row = rows[r];
         float ls = pt(LABELSIZE), cy = b.y + pt(ROWH)/2;
         bool changed = rowedited(r);
-        box hover(b.x - pt(10), b.y, b.w + pt(20), row.type1 == C_SPECIAL ? b.h : pt(ROWH));
+        bool wraps = rowwraps(r, b.w);
+        box hover(b.x - pt(10), b.y, b.w + pt(20), row.type1 == C_SPECIAL || wraps ? b.h : pt(ROWH));
         if(sbui::hovered(hover)) sbui::fill(hover, 0x1B2130, 255, pt(8));
 
         float cw = 0;
         if(row.type1 != C_SPECIAL)
         {
+            float aw, as = pt(CONTROLSIZE);
+            cw = rowcontrolswidth(r, aw);
             float w1 = controlwidth(r, row.type1, row.name1, row.step1, row.fmt1);
-            float w2 = row.type2 ? controlwidth(r, row.type2, row.name2, row.step2, row.fmt2) : 0;
-            // an x / y pair gets its axis letters in front of each control
-            bool axes = row.type2 && row.name1 && row.name2 && row.name1[strlen(row.name1)-1] == 'x' && row.name2[strlen(row.name2)-1] == 'y';
-            float as = pt(CONTROLSIZE), aw = axes ? sbui::textwidth("x", as) + pt(8) : 0;
-            cw = aw + w1 + (w2 ? pt(14) + aw + w2 : 0);
-            float x = b.x + b.w - cw;
-            if(axes) sbui::text("x", x, cy - as/2, as, 0xD5DAE3);
-            drawcontrol(r, 0, row.type1, row.name1, row.step1, row.fmt1, x + aw, cy);
+            float x = max(b.x + b.w - cw, b.x), ccy = wraps ? cy + pt(ROWH) - pt(8) : cy;
+            if(aw) sbui::text("x", x, ccy - as/2, as, 0xD5DAE3);
+            drawcontrol(r, 0, row.type1, row.name1, row.step1, row.fmt1, x + aw, ccy);
             if(row.type2)
             {
                 float x2 = x + aw + w1 + pt(14);
-                if(axes) sbui::text("y", x2, cy - as/2, as, 0xD5DAE3);
-                drawcontrol(r, 1, row.type2, row.name2, row.step2, row.fmt2, x2 + aw, cy);
+                if(aw) sbui::text("y", x2, ccy - as/2, as, 0xD5DAE3);
+                drawcontrol(r, 1, row.type2, row.name2, row.step2, row.fmt2, x2 + aw, ccy);
             }
         }
-        float labelw = max(b.w - cw - pt(16) - (changed ? pt(14) : 0), pt(40));
+        const char *tagvar = row.type1 != C_KEYS && row.type1 != C_BUTTON && row.type1 != C_SPECIAL ? row.name1 : NULL,
+                   *tagvar2 = row.type2 && row.type2 != C_KEYS && row.type2 != C_BUTTON ? row.name2 : NULL,
+                   *tagaction = row.type1 == C_KEYS ? row.name1 : NULL;
+        float tagw = profilesui::tag(tagvar, tagvar2, tagaction, 0, 0, false);
+        float labelw = max(b.w - (wraps ? 0 : cw + pt(WRAPGAP)) - (changed ? pt(CHANGEDMARK) : 0) - tagw, pt(40));
         box labelbox(b.x, b.y, min(sbui::textwidth(row.label, ls), labelw) + (changed ? pt(14) : 0), pt(ROWH));
         drawlabel(row.label, b.x, cy - ls/2, ls, 0xF2F4F8, labelw);
         if(changed) sbui::fill(box(b.x + min(sbui::textwidth(row.label, ls), labelw) + pt(7), cy - pt(3.5f), pt(7), pt(7)), 0xE05A7A, 255, pt(3.5f));
+        if(tagw) profilesui::tag(tagvar, tagvar2, tagaction, b.x + min(sbui::textwidth(row.label, ls), labelw) + (changed ? pt(CHANGEDMARK) + pt(4) : pt(8)), cy, true);
         if(row.type1 == C_SPECIAL)
         {
             int sp = int(row.step1);
@@ -1480,6 +1550,9 @@ namespace game
                 sbui::outline(box(x + s*0.3f, y + s*0.05f, s*0.4f, s*0.9f), lw, colour, 255, s*0.2f);
                 sbui::fill(box(x + s*0.05f, y + s*0.5f - lw/2, s*0.9f, lw), colour);
                 break;
+            case G_PROFILES:
+                sbui::icon("person", x, y, s, colour);
+                break;
         }
     }
 
@@ -1559,9 +1632,11 @@ namespace game
         float sx = pad + pt(240);
         sbui::text("Search", sx, pt(37), pt(21));
         sx += sbui::textwidth("Search", pt(21)) + pt(12);
-        sbui::textfield(1, box(sx, pt(28), pt(460), pt(42)), query, sizeof(query), NULL, pt(21), sbui::FIELD_KEEPFOCUS);
-        if(query[0] && sbui::button(box(sx + pt(460) + pt(8), pt(28), pt(42), pt(42)), "x", pt(21), 0x1B2130, 0xF2F4F8, 0x2A3142)) query[0] = '\0';
-        float closew = sbui::textwidth("close", pt(17)) + pt(56);
+        float closew = sbui::textwidth("close", pt(17)) + pt(56), pickw = profilesui::pickerwidth(pt(18));
+        float pickx = w - pad - closew - pt(24) - pickw, searchw = clamp(pickx - pt(24) - pt(50) - sx, pt(160), pt(460));
+        sbui::textfield(1, box(sx, pt(28), searchw, pt(42)), query, sizeof(query), NULL, pt(21), sbui::FIELD_KEEPFOCUS);
+        if(query[0] && sbui::button(box(sx + searchw + pt(8), pt(28), pt(42), pt(42)), "x", pt(21), 0x1B2130, 0xF2F4F8, 0x2A3142)) query[0] = '\0';
+        profilesui::picker(box(pickx, pt(27), pickw, pt(42)), pt(18));
         if(sbui::iconbutton(box(w - pad - closew, pt(27), closew, pt(42)), "x", "close", pt(17), 0x1B2130, 0xF2F4F8, 0x2A3142)) { sbui::closescreen(); return; }
         sbui::fill(box(0, barh, w, pt(2)), 0xE05A7A);
 
@@ -1597,7 +1672,7 @@ namespace game
                 sbui::fill(nb, 0x2A3142, 255, pt(11));
                 sbui::text(n, nb.x + pt(9), nb.y + pt(3), pt(16));
             }
-            if(sbui::clicked(gb)) { curgroup = i; query[0] = '\0'; }
+            if(sbui::clicked(gb)) { if(i == G_PROFILES && curgroup != i) profilesui::opened(); curgroup = i; query[0] = '\0'; }
         }
         #undef GROUPBOX
 
@@ -1628,6 +1703,14 @@ namespace game
             }
         }
         y += pt(52);
+        if(!searching && curgroup == G_PROFILES)
+        {
+            profilesui::page(cx, y, cw, h - y - pt(20));
+            profilesui::pickermenu();
+            sbui::block(false);
+            if(picker.open) drawpicker(w, h);
+            return;
+        }
         box view(navw, y, w - navw, h - y);
         float content = layoutcards(cards, shown, cx, 0, cw, false, 0, 0) + pt(16);
         float off = sbui::scroll(searching ? 99 : 100 + curgroup, view, content);
@@ -1651,6 +1734,7 @@ namespace game
             const char *items[1] = { confirm };
             if(sbui::menu(2, items, 1, pt(CONTROLSIZE)) == 0) sbui::run("splitsetdelete");
         }
+        if(profilesui::pickermenu()) { curgroup = G_PROFILES; query[0] = '\0'; profilesui::opened(); }
 
         sbui::block(false);
         if(picker.open) drawpicker(w, h);
@@ -1682,6 +1766,7 @@ namespace game
 
     static bool settingsback()
     {
+        if(curgroup == G_PROFILES && profilesui::back()) return true;
         if(!picker.open) return false;
         picker.open = false;
         return true;

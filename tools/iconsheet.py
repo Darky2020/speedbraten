@@ -55,6 +55,7 @@ ICONS = [
     ('chevronup', '<path d="M5 15l7-7 7 7"/>'),
     ('chevrondown', '<path d="M5 9l7 7 7-7"/>'),
     ('plus', '<path d="M12 5v14M5 12h14"/>'),
+    ('copy', '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 9V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h4"/>'),
 ]
 
 
