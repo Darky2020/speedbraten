@@ -3216,7 +3216,7 @@
  
  void validmapname(char *dst, const char *src, const char *prefix = NULL, const char *alt = "untitled", size_t maxlen = 100)
  {
-@@ -994,11 +997,55 @@
+@@ -994,13 +997,60 @@
      return true;
  }
  
@@ -3230,7 +3230,7 @@
 +uint getmapcfgcrc() { return mapcfgcrc; }
 +void clearmapcrc() { mapcrc = mapcfgcrc = 0; mapdatafiles.setsize(0); }
 +const vector<mapdatafile> &getmapdatafiles() { return mapdatafiles; }
-+
+ 
 +// a map file's bytes as identified across platforms: a text file (cfg) with CR LF line ends read
 +// as LF, so the copy a Windows install ships matches the others
 +static char *loadmapfile(const char *name, size_t &len, bool text)
@@ -3260,7 +3260,7 @@
 +    blake3_hasher_finalize(&h, f.hash, sizeof(f.hash));
 +    delete[] buf;
 +}
- 
++
 +static uint filecrc(const char *name)
 +{
 +    size_t len = 0;
@@ -3271,10 +3271,15 @@
 +    return crc ? crc : 1;
 +}
 +
++extern bool shadowwarnings;
++
  bool load_world(const char *mname, const char *cname)        // still supports all map formats that have existed since the earliest cube betas!
  {
++    struct shadowwarnscope { shadowwarnscope() { shadowwarnings = true; } ~shadowwarnscope() { shadowwarnings = false; } } shadowwarn;
      int loadingstart = SDL_GetTicks();
-@@ -1239,6 +1286,16 @@
+     setmapfilenames(mname, cname);
+     stream *f = opengzfile(ogzname, "rb");
+@@ -1239,6 +1289,16 @@
      }
  
      mapcrc = f->getcrc();
@@ -3291,7 +3296,7 @@
      delete f;
  
      conoutf("read map %s (%.1f seconds)", ogzname, (SDL_GetTicks()-loadingstart)/1000.0f);
-@@ -1248,6 +1305,9 @@
+@@ -1248,6 +1308,9 @@
      identflags |= IDF_OVERRIDDEN;
      execfile("data/default_map_settings.cfg", false);
      execfile(cfgname, false);
@@ -6129,7 +6134,7 @@
      extern void writegamedata(vector<char> &extras);
 --- a/shared/stream.cpp
 +++ b/shared/stream.cpp
-@@ -311,7 +314,8 @@
+@@ -311,7 +311,8 @@
  
  //NEW END
  
@@ -6139,7 +6144,7 @@
  struct packagedir
  {
      char *dir, *filter;
-@@ -416,7 +420,8 @@
+@@ -416,7 +417,8 @@
      bool exists = true;
      if(mode[0]=='w' || mode[0]=='a') path = parentdir(path);
  #ifdef WIN32
@@ -6149,7 +6154,7 @@
  #else
      if(access(path[0] ? path : ".", mode[0]=='w' || mode[0]=='a' ? W_OK : (mode[0]=='d' ? X_OK : R_OK)) == -1) exists = false;
  #endif
-@@ -484,6 +489,7 @@
+@@ -484,6 +486,7 @@
      if(!subhomedir(pdir, sizeof(pdir), dir) || !fixpackagedir(pdir)) return NULL;
      streamlocker sl; //NEW
      copystring(homedir, pdir);
@@ -6157,10 +6162,12 @@
      return homedir;
  }
  
-@@ -496,6 +502,44 @@
+@@ -494,8 +497,48 @@
+     return (const char*)mod::allocatethreadstorage(0, sizeof(homedir), true, homedir, true); //NEW
+ }
  //NEW END
- 
- 
++
++
 +// Files in the override dir replace the same files in the home dir and the game folders.
 +const char *setoverridedir(const char *dir)
 +{
@@ -6186,12 +6193,14 @@
 +    if(fb) fclose(fb);
 +    return same;
 +}
-+
+ 
 +static vector<char *> checkedoverrides;
-+
++// set while a map loads: other reads of a patched file (map lists, previews) stay quiet
++bool shadowwarnings = false;
+ 
 +static void warnshadowedhome(const char *filename, const char *override)
 +{
-+    if(!homedir[0]) return;
++    if(!shadowwarnings || !homedir[0]) return;
 +    loopv(checkedoverrides) if(!strcmp(checkedoverrides[i], filename)) return;
 +    checkedoverrides.add(newstring(filename));
 +    defformatstring(home, "%s%s", homedir, filename);
@@ -6202,7 +6211,7 @@
  const char *addpackagedir(const char *dir)
  {
  //NEW
-@@ -524,11 +568,78 @@
+@@ -524,11 +567,78 @@
      return pf.dir;
  }
  
@@ -6281,7 +6290,7 @@
      if(homedir[0])
      {
          nformatstring(s, sizeof(locals), "%s%s", homedir, filename); // formatstring -> nformatstring
-@@ -556,6 +667,11 @@
+@@ -556,6 +666,11 @@
          nformatstring(s, sizeof(locals), "%s%s", pf.dir, filename); // formatstring -> nformatstring
          if(fileexists(s, mode)) return s;
      }
@@ -6293,7 +6302,7 @@
      if(mode[0]=='e') return NULL;
      return filename;
  }
-@@ -628,6 +744,11 @@
+@@ -628,6 +743,11 @@
          formatstring(s, "%s%s", homedir, dirname);
          if(listdir(s, false, ext, files)) dirs++;
      }
@@ -6305,7 +6314,7 @@
      loopv(packagedirs)
      {
          packagedir &pf = packagedirs[i];
-@@ -636,6 +757,11 @@
+@@ -636,6 +756,11 @@
          formatstring(s, "%s%s", pf.dir, dirname);
          if(listdir(s, false, ext, files)) dirs++;
      }

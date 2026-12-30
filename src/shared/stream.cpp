@@ -482,10 +482,12 @@ static bool samecontents(const char *a, const char *b)
 }
 
 static vector<char *> checkedoverrides;
+// set while a map loads: other reads of a patched file (map lists, previews) stay quiet
+bool shadowwarnings = false;
 
 static void warnshadowedhome(const char *filename, const char *override)
 {
-    if(!homedir[0]) return;
+    if(!shadowwarnings || !homedir[0]) return;
     loopv(checkedoverrides) if(!strcmp(checkedoverrides[i], filename)) return;
     checkedoverrides.add(newstring(filename));
     defformatstring(home, "%s%s", homedir, filename);
