@@ -260,4 +260,8 @@ static void osrevealfile(const char *name)
 }
 ICOMMAND(osrevealfile, "s", (char *name), osrevealfile(name));
 
+#else
+
+void osopenurl(const char *url) {}
+
 #endif
