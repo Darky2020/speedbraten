@@ -167,6 +167,8 @@ namespace sbui
 
 // engine hooks
 extern void sbuirender(int w, int h);
+// a movie's progress over the window, never in the movie (engine/movie.cpp)
+extern void sbuiprogresscard(int w, int h, const char *label, float frac, double bytes, const char *hint);
 extern bool sbuikey(int code, bool isdown, const char *bindaction);
 extern bool sbuitextinput(const char *str, int len);
 extern bool sbuimovecursor(int dx, int dy);

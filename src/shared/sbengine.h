@@ -187,4 +187,7 @@ namespace game
     extern void untickedframe();
 }
 
+// engine/console.cpp: the lines printed so far leave the HUD console; the full console keeps them
+extern void conagelines();
+
 #include "sbui.h"

@@ -1270,6 +1270,7 @@ namespace game
     extern int donotdisturb, ghost;
 
     static bool renderbusy() { return renderstate != RENDER_NONE; }
+    bool replayrenderbusy() { return renderbusy(); }
 
     static void restartreplayview()
     {
@@ -1395,6 +1396,7 @@ namespace game
         }
         renderfps = clamp(fps > 0 ? fps : replayrenderfps, 1, 1000);
         if(!movierender(movie, renderfps, w, h, true)) { conoutf(CON_ERROR, "could not render %s", movie); return; }
+        conagelines();
         viewinputrun(run, file);
         if(replayrendercampath && campathhave()) campathplay(true);
         renderstate = RENDER_VIDEOWAIT;

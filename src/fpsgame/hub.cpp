@@ -529,6 +529,8 @@ namespace game
     // and the record sound are left out; not saved, so every launch starts with it off
     MOD(VAR, donotdisturb, 0, 0, 1);
     static int quiettype(int type) { return donotdisturb ? CON_QUIET : type; }
+    // while a replay renders, hub news stays out of the video
+    static int renderquiettype(int type) { return replayrenderbusy() ? CON_QUIET : type; }
     static void sendstopspectate();
     static void spectatefollowup();
 
@@ -1165,7 +1167,7 @@ namespace game
     }
     static void sharedannounce(const sharedrow &row)
     {
-        conoutf("\f2%s shared %s: /sharedlist to watch it", row.sharer, sharedtitle(row));
+        conoutf(renderquiettype(CON_INFO), "\f2%s shared %s: /sharedlist to watch it", row.sharer, sharedtitle(row));
         askshared();
     }
 
@@ -1770,7 +1772,7 @@ namespace game
                     int ms = int(r.var());
                     if(r.ok)
                     {
-                        conoutf(CON_GAMEINFO, "\f1[lobby] \f2%s finished %s (%s) in \f0%s", name, runlabel(map), kindormode(kind, mode), formatruntime(ms));
+                        conoutf(renderquiettype(CON_GAMEINFO), "\f1[lobby] \f2%s finished %s (%s) in \f0%s", name, runlabel(map), kindormode(kind, mode), formatruntime(ms));
                         addchatline(HUBCHAT_LOBBY, "\f0%s\f7 finished %s (%s) in \f2%s", name, runlabel(map), kindormode(kind, mode), formatruntime(ms));
                     }
                     break;
@@ -1860,13 +1862,13 @@ namespace game
                         if(record && prev[0]) { concatstring(details, ", prev "); concatstring(details, prev); }
                         else if(!record && rank) { defformatstring(place, ", #%d", rank); concatstring(details, place); }
                     }
-                    conoutf(CON_GAMEINFO, "%s  \f7%s  \f0%s  \f2%s  \f4(%s)", record ? "\f3NEW RECORD!!" : "\f2PB", board, name, time, details);
+                    conoutf(renderquiettype(CON_GAMEINFO), "%s  \f7%s  \f0%s  \f2%s  \f4(%s)", record ? "\f3NEW RECORD!!" : "\f2PB", board, name, time, details);
                     addchatline(record ? HUBCHAT_GLOBAL : HUBCHAT_LOBBY, "%s \f0%s\f7 %s on %s \f4(%s)", record ? "\f2[record]" : "\f2[pb]", name, time, board, details);
                     if(legacyms)
                     {
                         string legacytime;
                         copystring(legacytime, formatruntime(legacyms));
-                        conoutf(CON_GAMEINFO, "\f6LEGACY RECORD BEATEN!!  \f7%s  \f0%s  \f2%s  \f4(%s %s, %s%s, %s%s\f4)", board, name, time, legacyname, legacytime, legacysource, legacylagrun ? ", \f6lagrun\f4" : "",
+                        conoutf(renderquiettype(CON_GAMEINFO), "\f6LEGACY RECORD BEATEN!!  \f7%s  \f0%s  \f2%s  \f4(%s %s, %s%s, %s%s\f4)", board, name, time, legacyname, legacytime, legacysource, legacylagrun ? ", \f6lagrun\f4" : "",
                                 ms < legacyms ? "\f0" : "\f3", signedgap(ms - legacyms));
                         addchatline(HUBCHAT_GLOBAL, "\f6[legacy beaten] \f0%s\f7 %s on %s \f4(%s %s)", name, time, board, legacyname, legacytime);
                         if(!donotdisturb) playsound(S_ITEMSPAWN);

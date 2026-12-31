@@ -1570,6 +1570,81 @@ namespace sbui
     ICOMMAND(harnesscursor, "ii", (int *x, int *y), { game::tellsharness(); cursorx = clamp(*x/max(float(scrw), 1.0f), 0.0f, 1.0f); cursory = clamp(*y/max(float(scrh), 1.0f), 0.0f, 1.0f); });
 }
 
+// a movie's progress on a w x h window: label, bar (frac < 0 for none), size and its keys, given
+// as "Key: what" pairs three spaces apart
+void sbuiprogresscard(int w, int h, const char *label, float frac, double bytes, const char *hint)
+{
+    using namespace sbui;
+    static const int TEXT = 0xF2F4F8, DIM = 0xB4BBC8, PINK = 0xE05A7A, BG = 0x10131A, CAP = 0x2A3142, CAPEDGE = 0x3A4459;
+    float u = h/800.0f*1.3f, tsize = 14*u, ksize = 12*u, pad = 14*u;
+    hudmatrix.ortho(0, w, h, 0, -1, 1);
+    resethudmatrix();
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    hudshader->set();
+
+    struct key { string cap, what; };
+    vector<key> keys;
+    for(const char *p = hint ? hint : ""; *p;)
+    {
+        const char *end = strstr(p, "   "), *stop = end ? end : p + strlen(p);
+        const char *colon = (const char *)memchr(p, ':', stop - p);
+        if(colon)
+        {
+            key &k = keys.add();
+            copystring(k.cap, p, colon - p + 1);
+            if(!strcmp(k.cap, "Backspace")) copystring(k.cap, "Bksp");
+            const char *w = colon + 1;
+            while(*w == ' ') w++;
+            copystring(k.what, w, stop - w + 1);
+        }
+        p = stop;
+        while(*p == ' ') p++;
+    }
+    string info;
+    if(frac >= 0) formatstring(info, "%d%%   %.1f MB", int(clamp(frac, 0.0f, 1.0f)*100), bytes/1e6);
+    else formatstring(info, "%.1f MB", bytes/1e6);
+
+    float capw[8], keysw = 0;
+    int nkeys = min(keys.length(), 8);
+    loopi(nkeys)
+    {
+        capw[i] = max(21*u, textwidth(keys[i].cap, ksize) + 10*u);
+        keysw += capw[i] + 6*u + textwidth(keys[i].what, tsize) + (i ? 16*u : 0);
+    }
+    float cw = max(max(w*0.4f, textwidth(label, tsize) + textwidth(info, tsize) + 40*u), keysw) + 2*pad;
+    float rowh = tsize*1.2f, ch = pad*2 + rowh + (frac >= 0 ? 14*u : 0) + (nkeys ? 8*u + 20*u : 0);
+    float cx = floorf((w - cw)/2), cy = floorf(h*0.86f - ch/2);
+    fill(box(cx, cy, cw, ch), BG, 225, 12*u);
+    float y = cy + pad;
+    text(label, cx + pad, y, tsize, TEXT);
+    text(info, cx + cw - pad - textwidth(info, tsize), y, tsize, DIM);
+    y += rowh;
+    if(frac >= 0)
+    {
+        float bw = cw - 2*pad, f = clamp(frac, 0.0f, 1.0f);
+        fill(box(cx + pad, y + 4*u, bw, 6*u), CAP, 255, 3*u);
+        if(f > 0) fill(box(cx + pad, y + 4*u, max(bw*f, 6*u), 6*u), PINK, 255, 3*u);
+        y += 14*u;
+    }
+    if(nkeys)
+    {
+        float x = cx + (cw - keysw)/2, mid = y + 8*u + 10*u;
+        loopi(nkeys)
+        {
+            if(i) x += 16*u;
+            box b(x, mid - 10*u, capw[i], 20*u);
+            fill(b, CAP, 255, 5*u);
+            outline(b, max(u, 1.0f), CAPEDGE, 255, 5*u);
+            text(keys[i].cap, x + (capw[i] - textwidth(keys[i].cap, ksize))/2, mid - ksize*0.62f, ksize, TEXT);
+            x += capw[i] + 6*u;
+            text(keys[i].what, x, mid - tsize*0.62f, tsize, DIM);
+            x += textwidth(keys[i].what, tsize);
+        }
+    }
+    glDisable(GL_BLEND);
+}
+
 void sbuirender(int w, int h) { sbui::render(w, h); }
 void sbuiconline(int type, const char *line)
 {

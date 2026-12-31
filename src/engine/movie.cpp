@@ -1396,6 +1396,8 @@ namespace recorder
         {
             videobuffer &m = videobuffers.adding();
             SDL_UnlockMutex(videolock);
+            // the first read after the recorder starts gets a stale frame, from before it started
+            if(lastframe == ~0U) readbuffer(m, nextframe);
             readbuffer(m, nextframe);
             SDL_LockMutex(videolock);
             lastframe = nextframe;
@@ -1447,45 +1449,7 @@ namespace recorder
 
     static void drawprogress(int w, int h)
     {
-        if(!progresslabel[0]) return;
-        hudmatrix.ortho(0, w, h, 0, -1, 1);
-        resethudmatrix();
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        float bw = w*0.4f, bh = max(h/120.0f, 4.0f), bx = (w - bw)/2, by = h*0.86f, fill = bw*clamp(progressfrac, 0.0f, 1.0f);
-        if(progressfrac >= 0)
-        {
-            hudnotextureshader->set();
-            gle::defvertex(2);
-            gle::colorf(0, 0, 0, 0.6f);
-            gle::begin(GL_TRIANGLE_STRIP);
-            gle::attribf(bx, by); gle::attribf(bx + bw, by); gle::attribf(bx, by + bh); gle::attribf(bx + bw, by + bh);
-            gle::end();
-            gle::colorf(1, 1, 1, 0.9f);
-            gle::begin(GL_TRIANGLE_STRIP);
-            gle::attribf(bx, by); gle::attribf(bx + fill, by); gle::attribf(bx, by + bh); gle::attribf(bx + fill, by + bh);
-            gle::end();
-        }
-        string text;
-        if(progressfrac >= 0) formatstring(text, "%s %d%%   %.1f MB", progresslabel, int(min(progressfrac, 1.0f)*100), moviebytes()/1e6);
-        else formatstring(text, "%s   %.1f MB", progresslabel, moviebytes()/1e6);
-        float scale = h/(FONTH*36.0f);
-        pushhudmatrix();
-        hudmatrix.scale(scale, scale, 1);
-        flushhudmatrix();
-        hudshader->set();
-        gle::colorf(1, 1, 1);
-        int tw = 0, th = 0;
-        text_bounds(text, tw, th);
-        draw_text(text, int((w/scale - tw)/2), int(by/scale) - th - th/4);
-        if(progresshint[0])
-        {
-            int hw = 0, hh = 0;
-            text_bounds(progresshint, hw, hh);
-            draw_text(progresshint, int((w/scale - hw)/2), int((by + bh)/scale) + hh/4, 255, 255, 255, 170);
-        }
-        pophudmatrix();
-        glDisable(GL_BLEND);
+        if(progresslabel[0]) sbuiprogresscard(w, h, progresslabel, progressfrac, moviebytes(), progresshint);
     }
 
     static void drawpreview()

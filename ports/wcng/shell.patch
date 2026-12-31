@@ -311,7 +311,7 @@
      logoutf("%s", buf);
  }
  
-@@ -92,8 +92,8 @@
+@@ -92,11 +94,14 @@
      }
  }
  
@@ -322,7 +322,13 @@
  
  ICOMMAND(clearconsole, "", (), { while(conlines.length()) delete[] conlines.pop().line; });
  
-@@ -149,9 +149,9 @@
++// the lines printed so far leave the HUD console; the full console keeps them
++void conagelines() { loopv(conlines) conlines[i].outtime = min(conlines[i].outtime, totalmillis - 3600*1000); }
++
+ int drawconlines(int conskip, int confade, int conwidth, int conheight, int conoff, int filter, int y = 0, int dir = 1)
+ {
+     filter &= CON_FLAGS;
+@@ -149,9 +154,9 @@
      extern void consolebox(int x1, int y1, int x2, int y2);
      if(fullconsole) consolebox(conpad, conpad, conwidth+conpad+2*conoff, conheight+conpad+2*conoff);
      
@@ -334,7 +340,7 @@
      return fullconsole ? conheight + 2*(conpad + conoff) : y;
  }
  
-@@ -246,12 +246,47 @@
+@@ -246,12 +251,47 @@
      result(km ? km->actions[type] : "");
  }   
  
@@ -382,7 +388,7 @@
      if(!keypressed || keyaction!=binding) delete[] binding;
      // trim white-space to make searchbinds more reliable
      while(iscubespace(*action)) action++;
-@@ -336,6 +371,7 @@
+@@ -336,6 +376,7 @@
  
      void run()
      {
@@ -390,7 +396,7 @@
          if(flags&CF_EXECUTE && buf[0]=='/') execute(buf+1);
          else if(action)
          {
-@@ -458,8 +494,26 @@
+@@ -458,8 +499,26 @@
  
  COMMAND(onrelease, "s");
  
@@ -417,7 +423,7 @@
      loopv(releaseactions)
      {
          releaseaction &ra = releaseactions[i];
-@@ -476,7 +530,7 @@
+@@ -476,7 +535,7 @@
          if(!mainmenu)
          {
              if(editmode) state = keym::ACTION_EDITING;
@@ -426,7 +432,7 @@
          }
          char *&action = k.actions[state][0] ? k.actions[state] : k.actions[keym::ACTION_DEFAULT];
          keyaction = action;
-@@ -681,6 +735,7 @@
+@@ -681,6 +740,7 @@
  
  void processtextinput(const char *str, int len)
  {
@@ -434,7 +440,7 @@
      if(!g3d_input(str, len))
          consoleinput(str, len);
  }
-@@ -694,11 +749,12 @@
+@@ -694,11 +754,12 @@
      }
      keym *haskey = keyms.access(code);
      if(haskey && haskey->pressed) execbind(*haskey, isdown); // allow pressed keys to release
@@ -448,7 +454,7 @@
              if(haskey) execbind(*haskey, isdown);
          }
      }
-@@ -721,10 +777,11 @@
+@@ -721,10 +782,11 @@
          loopv(binds)
          {
              keym &km = *binds[i];
@@ -463,7 +469,7 @@
              }
          }
      }
-@@ -750,6 +807,8 @@
+@@ -750,6 +812,8 @@
          dir[--dirlen] = '\0';
  }
  
@@ -472,7 +478,7 @@
  struct filesval
  {
      int type;
-@@ -777,7 +836,11 @@
+@@ -777,7 +841,11 @@
              cleanfilesdir(buf);
              listfiles(buf, ext, files);
          }
@@ -1608,7 +1614,7 @@
  struct aviindexentry
  {
      int frame, type, size;
-@@ -34,6 +220,8 @@
+@@ -34,6 +221,8 @@
  struct aviwriter
  {
      stream *f;
@@ -1617,7 +1623,7 @@
      uchar *yuv;
      uint videoframes;
      stream::offset totalsize;
-@@ -66,6 +254,11 @@
+@@ -66,6 +255,11 @@
      
      double filespaceguess() 
      {
@@ -1629,7 +1635,7 @@
          return double(totalsize);
      }
         
-@@ -111,8 +304,46 @@
+@@ -111,8 +305,46 @@
          if(len & 1) { f->putchar(0x00); totalsize++; }
      }
      
@@ -1676,7 +1682,7 @@
          if(!f) return;
          flushsegment();
  
-@@ -172,11 +403,13 @@
+@@ -172,11 +404,13 @@
          DELETEP(f);
      }
      
@@ -1692,7 +1698,7 @@
          
          extern bool nosound; // sound.cpp
          if(sound && !nosound) 
-@@ -203,8 +436,39 @@
+@@ -203,8 +437,39 @@
          if(yuv) delete [] yuv;
      }
      
@@ -1732,7 +1738,7 @@
          f = openfile(filename, "wb");
          if(!f) return false;
          
-@@ -603,6 +867,8 @@
+@@ -603,6 +868,8 @@
                  endianswap((short *)data, framesize/2);
                  break;
          }
@@ -1741,7 +1747,7 @@
         
          if(totalsize - segments.last().offset + framesize > 1000*1000*1000 && !nextsegment()) return false;
   
-@@ -730,6 +996,12 @@
+@@ -730,6 +997,12 @@
          }
  
          const uint framesize = (videow * videoh * 3) / 2;
@@ -1754,11 +1760,10 @@
          if(totalsize - segments.last().offset + framesize > 1000*1000*1000 && !nextsegment()) return false;
  
          while(videoframes <= frame) addindex(videoframes++, 0, framesize);
-@@ -820,6 +1092,15 @@
-     static SDL_Thread *thread = NULL;
+@@ -821,6 +1094,15 @@
      static SDL_mutex *videolock = NULL;
      static SDL_cond *shouldencode = NULL, *shouldread = NULL;
-+
+ 
 +    // rendering: every main-loop frame advances the game by one video frame, whatever wall time passed;
 +    // while held, frames advance the clock but aren't captured
 +    static bool rendering = false, renderhold = false;
@@ -1767,10 +1772,11 @@
 +    static GLuint renderfb = 0, rendercolor = 0, renderdepth = 0;
 +    static int renderw = 0, renderh = 0, windoww = 0, windowh = 0;
 +    static void freerendertarget();
- 
++
      bool isrecording() { return file != NULL; }
      
-@@ -898,7 +1179,7 @@
+     float calcquality()
+@@ -898,7 +1180,7 @@
          SDL_UnlockMutex(soundlock);
      }
      
@@ -1779,7 +1785,7 @@
      {
          if(file) return;
         
-@@ -910,7 +1191,7 @@
+@@ -910,7 +1192,7 @@
   
          int fps, bestdiff, worstdiff;
          getfps(fps, bestdiff, worstdiff);
@@ -1788,7 +1794,7 @@
          
          if(videow%2) videow += 1;
          if(videoh%2) videoh += 1;
-@@ -925,6 +1206,8 @@
+@@ -925,6 +1207,8 @@
          conoutf("movie recording to: %s %dx%d @ %dfps%s", file->filename, file->videow, file->videoh, file->videofps, (file->soundfrequency>0)?" + sound":"");
          
          starttime = gettime();
@@ -1797,7 +1803,7 @@
          loopi(file->videofps) stats[i] = 0;
          statsindex = 0;
          dps = 0;
-@@ -985,9 +1268,18 @@
+@@ -985,9 +1269,18 @@
   
          static const char * const mesgs[] = { "ok", "stopped", "computer too slow", "file error"};
          conoutf("movie recording halted: %s, %d frames", mesgs[state], file->videoframes);
@@ -1816,7 +1822,7 @@
      }
   
      void readbuffer(videobuffer &m, uint nextframe)
-@@ -1030,11 +1322,11 @@
+@@ -1030,11 +1323,11 @@
                       
              if(tw < (uint)screenw || th < (uint)screenh)
              {
@@ -1830,7 +1836,7 @@
              }
              else
              {
-@@ -1081,7 +1373,7 @@
+@@ -1081,7 +1374,7 @@
                  glBindFramebuffer_(GL_FRAMEBUFFER, scalefb);
                  glReadPixels(0, 0, m.w, m.h, GL_BGRA, GL_UNSIGNED_BYTE, m.video);
              }
@@ -1839,7 +1845,7 @@
              glViewport(0, 0, screenw, screenh);
  
          }
-@@ -1096,9 +1388,11 @@
+@@ -1096,13 +1389,17 @@
              stop();
              return false;
          }
@@ -1853,7 +1859,13 @@
          if(!videobuffers.full() && (lastframe == ~0U || nextframe > lastframe))
          {
              videobuffer &m = videobuffers.adding();
-@@ -1143,12 +1437,194 @@
+             SDL_UnlockMutex(videolock);
++            // the first read after the recorder starts gets a stale frame, from before it started
++            if(lastframe == ~0U) readbuffer(m, nextframe);
+             readbuffer(m, nextframe);
+             SDL_LockMutex(videolock);
+             lastframe = nextframe;
+@@ -1143,12 +1440,156 @@
          glDisable(GL_BLEND);
      }
  
@@ -1874,45 +1886,7 @@
 +
 +    static void drawprogress(int w, int h)
 +    {
-+        if(!progresslabel[0]) return;
-+        hudmatrix.ortho(0, w, h, 0, -1, 1);
-+        resethudmatrix();
-+        glEnable(GL_BLEND);
-+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-+        float bw = w*0.4f, bh = max(h/120.0f, 4.0f), bx = (w - bw)/2, by = h*0.86f, fill = bw*clamp(progressfrac, 0.0f, 1.0f);
-+        if(progressfrac >= 0)
-+        {
-+            hudnotextureshader->set();
-+            gle::defvertex(2);
-+            gle::colorf(0, 0, 0, 0.6f);
-+            gle::begin(GL_TRIANGLE_STRIP);
-+            gle::attribf(bx, by); gle::attribf(bx + bw, by); gle::attribf(bx, by + bh); gle::attribf(bx + bw, by + bh);
-+            gle::end();
-+            gle::colorf(1, 1, 1, 0.9f);
-+            gle::begin(GL_TRIANGLE_STRIP);
-+            gle::attribf(bx, by); gle::attribf(bx + fill, by); gle::attribf(bx, by + bh); gle::attribf(bx + fill, by + bh);
-+            gle::end();
-+        }
-+        string text;
-+        if(progressfrac >= 0) formatstring(text, "%s %d%%   %.1f MB", progresslabel, int(min(progressfrac, 1.0f)*100), moviebytes()/1e6);
-+        else formatstring(text, "%s   %.1f MB", progresslabel, moviebytes()/1e6);
-+        float scale = h/(FONTH*36.0f);
-+        pushhudmatrix();
-+        hudmatrix.scale(scale, scale, 1);
-+        flushhudmatrix();
-+        hudshader->set();
-+        gle::colorf(1, 1, 1);
-+        int tw = 0, th = 0;
-+        text_bounds(text, tw, th);
-+        draw_text(text, int((w/scale - tw)/2), int(by/scale) - th - th/4);
-+        if(progresshint[0])
-+        {
-+            int hw = 0, hh = 0;
-+            text_bounds(progresshint, hw, hh);
-+            draw_text(progresshint, int((w/scale - hw)/2), int((by + bh)/scale) + hh/4, 255, 255, 255, 170);
-+        }
-+        pophudmatrix();
-+        glDisable(GL_BLEND);
++        if(progresslabel[0]) sbuiprogresscard(w, h, progresslabel, progressfrac, moviebytes(), progresshint);
 +    }
 +
 +    static void drawpreview()
@@ -1938,7 +1912,7 @@
 +        if(readbuffer() && overlay && !rendering) drawhud();
 +        if(rendering && renderfb) drawpreview();
 +        else if(!rendering) drawprogress(screenw, screenh);
-+    }
+     }
 +
 +    static void freerendertarget()
 +    {
@@ -2000,7 +1974,7 @@
 +        }
 +        uint n = renderclock++, fps = file->videofps;
 +        return int(((n+1)*1000ULL)/fps - (n*1000ULL)/fps);
-     }
++    }
  }
  
 +GLuint screenfbo = 0;
@@ -2049,7 +2023,7 @@
  VARP(moview, 0, 320, 10000);
  VARP(movieh, 0, 240, 10000);
  VARP(moviefps, 1, 24, 1000);
-@@ -1161,5 +1637,103 @@
+@@ -1161,5 +1602,103 @@
  }
  
  COMMAND(movie, "s");

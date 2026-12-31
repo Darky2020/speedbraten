@@ -101,6 +101,9 @@ ICOMMAND(miniconskip, "i", (int *n), setconskip(miniconskip, miniconfilter&~CON_
 
 ICOMMAND(clearconsole, "", (), { while(conlines.length()) delete[] conlines.pop().line; });
 
+// the lines printed so far leave the HUD console; the full console keeps them
+void conagelines() { loopv(conlines) conlines[i].outtime = min(conlines[i].outtime, totalmillis - 3600*1000); }
+
 int drawconlines(int conskip, int confade, int conwidth, int conheight, int conoff, int filter, int y = 0, int dir = 1)
 {
     filter &= CON_FLAGS;
