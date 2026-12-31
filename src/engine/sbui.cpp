@@ -986,7 +986,9 @@ namespace sbui
             s->stepped = wheelstepped;
             s->target -= pt(wheelpoints);
         }
-        float range = max(contentheight - view.h, 0.0f);
+        // content less than a pixel taller than the view (float rounding of a view sized to fit) needs no bar
+        float range = contentheight - view.h;
+        if(range < 1) range = 0;
         s->target = clamp(s->target, 0.0f, range);
         int dt = totalmillis - s->millis;
         s->millis = totalmillis;

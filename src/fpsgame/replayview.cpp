@@ -831,10 +831,13 @@ namespace game
     {
         sbui::block(ffmpegpopup);
         sbui::fill(box(0, 0, w, h), 0x10131A, 120);
-        static float needed = 0;
+        // the height last frame's options needed, in points so it holds while the screen zooms open
+        static float neededpt = 0;
         bool two = w > pt(820);
-        float pw = two ? pt(800) : min(w - pt(40), pt(470)), ph = needed > 0 ? min(h - pt(40), needed) : h - pt(40);
-        switch(drawrenderpanel(box((w - pw)/2, (h - ph)/2, pw, ph), renderfile, rendername, &needed, two, 200))
+        float needed = 0, pw = two ? pt(800) : min(w - pt(40), pt(470)), ph = neededpt > 0 ? min(h - pt(40), pt(neededpt)) : h - pt(40);
+        int clicked = drawrenderpanel(box((w - pw)/2, (h - ph)/2, pw, ph), renderfile, rendername, &needed, two, 200);
+        neededpt = needed/pt(1);
+        switch(clicked)
         {
             case RENDERPANEL_RENDER:
             {
