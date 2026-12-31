@@ -870,6 +870,14 @@ namespace game
     }
     COMMANDN(hubboardsummary, mapaskboardsummary, "");
 
+    // asks for the board summary now, however recent the one held; false without a hub
+    bool hubrefreshsummary()
+    {
+        if(!hubready()) return false;
+        boardsumsat = totalmillis;
+        return hubsend(HM_BOARDSUMMARY, NULL, 0);
+    }
+
     static bool mapfilters(const char *map, const char *kind, int mode, const vector<char *> &played)
     {
         if(mapfilterplayed == 1 || mapfilterplayed == 2)

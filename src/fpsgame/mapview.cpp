@@ -580,7 +580,7 @@ namespace game
         }
         float rw = sbui::textwidth("random", pt(16)) + pt(54);
         rx -= rw;
-        if(sbui::iconbutton(box(rx, y, rw, pt(34)), "refresh", "random", pt(16), CONTROL, TEXT, CONTROLHOVER) && entries.length())
+        if(sbui::iconbutton(box(rx, y, rw, pt(34)), "wand", "random", pt(16), CONTROL, TEXT, CONTROLHOVER) && entries.length())
         {
             vector<int> picks;
             loopv(entries) if(strcmp(entries[i].map, getclientmap()) || entries.length() == 1) picks.add(i);
@@ -992,6 +992,30 @@ namespace game
         float rx = w - pad, cw = sbui::textwidth("close", pt(17)) + pt(56);
         rx -= cw;
         if(sbui::iconbutton(box(rx, pt(27), cw, pt(42)), "x", "close", pt(17), CONTROL, TEXT, CONTROLHOVER)) { sbui::closescreen(); return; }
+        if((kind != KIND_SP && kind != KIND_RECENT) || pagemap[0])
+        {
+            float fw = sbui::textwidth("refresh", pt(17)) + pt(56);
+            rx -= fw + pt(8);
+            box fb(rx, pt(27), fw, pt(42));
+            if(!hubconnected())
+            {
+                sbui::fill(fb, CONTROL, 120, pt(8));
+                float tw = sbui::textwidth("refresh", pt(17)), ix = fb.x + (fb.w - tw - pt(17) - pt(10))/2;
+                sbui::icon("refresh", ix, fb.y + (fb.h - pt(17))/2, pt(17), DIM);
+                sbui::text("refresh", ix + pt(17) + pt(10), fb.y + (fb.h - pt(17))/2, pt(17), DIM);
+                sbui::tooltip(fb, "refresh", "connect to the hub");
+            }
+            else if(sbui::iconbutton(fb, "refresh", "refresh", pt(17), CONTROL, TEXT, CONTROLHOVER))
+            {
+                // at most one ask every two seconds, however fast the clicks
+                static int refreshedat = -100000;
+                if(totalmillis - refreshedat >= 2000 && hubrefreshsummary())
+                {
+                    refreshedat = totalmillis;
+                    if(pagemap[0]) refreshpage();
+                }
+            }
+        }
         if(pagemap[0])
         {
             bool finished = false;
