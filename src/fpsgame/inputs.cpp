@@ -6,6 +6,7 @@
 #include "sbcompat.h"
 #include "inputs.h"
 #include "replayio.h"
+extern int soundvol;
 #include "blake3.h"
 
 extern int identflags;
@@ -39,7 +40,7 @@ namespace game
     MOD(VARP, replayseekstep, 1, 5, 60);
     MOD(VARP, replayfastspeed, 2, 4, 20); // while F is held
     MOD(VARP, replayviewhud, 0, 1, 1);
-    MOD(VARP, replayviewkeys, 0, 1, 1); // the line of keys under it
+    MOD(VARP, replayviewkeys, 0, 0, 1); // the replay bar's less used keys, above it (H)
     static bool replayviewing = false, replayviewpaused = false, replayviewfast = false, replayviewslow = false, replayreturnui = false;
     static int replayfastrest = 0; // game time owed to the fast-forward, below one tick
     static inputrun replayviewrun;
@@ -561,12 +562,15 @@ namespace game
     int mapsavedstatecount() { return mapsavedstates.length(); }
     void clearmapsavedstates() { mapsavedstates.deletecontents(); }
 
+    static int statessaved = 0;
+
     // the save and load requests of savestate, loadstate and loadautostate, at a tick boundary
     void runstateops()
     {
         if(!connected) return;
         if(savestatetick())
         {
+            statessaved++;
             int tick = 0;
             savedstart.state = savedstatedata(tick);
             savedstart.tick = tick;
@@ -1037,7 +1041,9 @@ namespace game
         return replayviewing && replaying && replayendhold && replayattempt == replaydata.attempts.length()-1 && curtick >= replayendtick();
     }
 
-    static bool replayviewhold() { return replayviewing && (replayviewpaused || replayviewended()); }
+    // ticks a paused replay still runs: a tick step, or the fast-forward of a step back
+    static int replaystepticks = 0;
+    static bool replayviewhold() { return replayviewing && ((replayviewpaused && replaystepticks <= 0) || replayviewended()); }
     bool replayviewon() { return replayviewing; }
 
     // how fast time passes in the replay viewer, also once the replay has ended: 0 while paused
@@ -1074,12 +1080,15 @@ namespace game
         replayseektarget = -1;
     }
 
+    static void endseekquiet();
     static void stopviewing()
     {
         replayviewing = replayviewpaused = replayviewfast = replayviewslow = false;
+        replaystepticks = 0;
         simspeedpercent = 100;
         replayfastrest = 0;
         replayseektarget = -1;
+        endseekquiet();
         clearviewstates();
     }
 
@@ -1104,6 +1113,15 @@ namespace game
         replayreturnui = false;
     }
 
+    // the ticks replayed to reach a seek's target were shown already: they run without sound or
+    // splice notices
+    static int seekquietuntil = -1, seeksoundvol = -1;
+    static void endseekquiet()
+    {
+        if(seeksoundvol >= 0) soundvol = seeksoundvol;
+        seeksoundvol = seekquietuntil = -1;
+    }
+
     static const viewstate *seekstate = NULL;
     static bool restoreseekstate() { return seekstate && restorestate(const_cast<vector<uchar> &>(seekstate->state)); }
 
@@ -1115,7 +1133,12 @@ namespace game
         replayseektarget = -1;
         seekstate = NULL;
         loopvrev(viewstates) if(viewstates[i]->attempt == replayattempt && viewstates[i]->tick <= target) { seekstate = viewstates[i]; break; }
-        if(seekstate && inputreplayfromstate(restoreseekstate)) simfastforward((target - curtick)*SIMTICK);
+        if(seekstate && inputreplayfromstate(restoreseekstate) && target > curtick)
+        {
+            seekquietuntil = target;
+            if(seeksoundvol < 0) { seeksoundvol = soundvol; soundvol = 0; }
+            simfastforward((target - curtick)*SIMTICK);
+        }
         seekstate = NULL;
     }
 
@@ -1125,6 +1148,8 @@ namespace game
         if(!replayviewing) return;
         if(!replaying && !replaypending) { stopviewing(); return; }
         if(!replaying) return;
+        if(replaystepticks > 0) replaystepticks--;
+        if(seekquietuntil >= 0 && curtick > seekquietuntil) endseekquiet();
         applyseek();
         bool have = false;
         loopv(viewstates) if(viewstates[i]->attempt == replayattempt) { have = true; break; }
@@ -1149,9 +1174,46 @@ namespace game
         }
         else
         {
-            replayseektarget = max(curtick + ticks, 0);
+            // no earlier than the first state kept, which a seek starts from
+            int first = -1;
+            loopv(viewstates) if(viewstates[i]->attempt == replayattempt && (first < 0 || viewstates[i]->tick < first)) first = viewstates[i]->tick;
+            if(first < 0 || curtick <= first) return;
+            replayseektarget = max(curtick + ticks, first);
             if(replayviewended()) applyseek(); // no tick runs while the ended replay holds
         }
+    }
+
+    // one tick forward or back, paused
+    static void stepreplay(int dir)
+    {
+        if(!replayviewing || !replaying) return;
+        replayviewpaused = true;
+        if(dir > 0)
+        {
+            if(replayviewended()) return;
+            replaystepticks++;
+            simfastforward(SIMTICK);
+        }
+        else
+        {
+            if(curtick <= 0) return;
+            int target = curtick - 1;
+            replayseektarget = target;
+            applyseek();
+            replaystepticks = max(target - curtick, 0);
+        }
+    }
+
+    // the replay's state at this tick as the saved state, kept for its map and mode right away so that
+    // it is the saved state when the map is played again, however the replay is left
+    static void savereplaystate()
+    {
+        if(!replayviewing || !replaying) return;
+        int before = statessaved;
+        execute("savestate");
+        if(statessaved == before) return;
+        keepmapsavedstate();
+        conoutf("\f2it loads when you play %s in %s", getclientmap(), server::modename(gamemode, "?"));
     }
 
     // replayrender's passes; the replay view's keys are off while one runs
@@ -1229,7 +1291,7 @@ namespace game
         switch(code)
         {
             case SDLK_SPACE: case SDLK_f: case SDLK_LSHIFT: case SDLK_RSHIFT: case SDLK_p: case SDLK_r: case SDLK_i: case SDLK_v:
-            case SDLK_LEFT: case SDLK_RIGHT: case SDLK_BACKSPACE: case SDLK_c: case SDLK_x:
+            case SDLK_LEFT: case SDLK_RIGHT: case SDLK_BACKSPACE: case SDLK_c: case SDLK_x: case SDLK_h:
                 return true;
             case SDLK_o: return renderstate == RENDER_DONE;
         }
@@ -1253,9 +1315,13 @@ namespace game
             case SDLK_x: campathplay(!campathplaying()); break;
             case SDLK_LEFT: seekreplay(-replayseekstep); break;
             case SDLK_RIGHT: seekreplay(replayseekstep); break;
+            case SDLK_COMMA: stepreplay(-1); break;
+            case SDLK_PERIOD: stepreplay(1); break;
+            case SDLK_s: savereplaystate(); break;
             case SDLK_BACKSPACE: leavereplayview(); break;
             case SDLK_i: replayinputs = !replayinputs; break;
             case SDLK_v: if(replayviewfile[0]) execute("sb_renderview"); break;
+            case SDLK_h: replayviewkeys = !replayviewkeys; break;
         }
     }
 
@@ -1264,6 +1330,7 @@ namespace game
 
     static void replayfastframe(int us)
     {
+        endseekquiet();
         replayafter = replayviewended() ? replayafter + us/1000.0f*replayviewrate()/SIMTICK : 0;
         simspeedpercent = replayviewing && replayviewslow && !replayviewfast && replaying ? 50 : 100;
         if(!replayviewing || !replayviewfast || !replaying || replayviewhold()) { replayfastrest = 0; return; }
@@ -1441,40 +1508,186 @@ namespace game
         }
     }
 
+    // the replay bar: a timeline, the transport keys and the keys used most, with the rest above it
+    // while replayviewkeys is on (H)
+    namespace replaybar
+    {
+        using sbui::box;
+        static float barscale = 1.3f;
+        static float pt(float v) { return sbui::pt(v*barscale); }
+        static const int TEXT = 0xF2F4F8, DIM = 0xB4BBC8, PINK = 0xE05A7A, BG = 0x10131A, CONTROL = 0x1B2130,
+                         CAP = 0x2A3142, CAPEDGE = 0x3A4459, ON = 0x8F2E49, RED = 0xF06A6A;
+
+        // a key name starting with @ is drawn as that icon
+        static float capsize(const char *k) { return k[1] || isalnum(k[0]) ? pt(12) : pt(18); }
+        static float capwidth(const char *k) { return k[0] == '@' ? pt(21) : max(pt(21), sbui::textwidth(k, capsize(k)) + pt(10)); }
+
+        static float cap(const char *k, float x, float cy, bool lit = false, int alpha = 255)
+        {
+            float cw = capwidth(k);
+            box b(x, cy - pt(10), cw, pt(20));
+            sbui::fill(b, lit ? 0xB8435F : CAP, alpha, pt(5));
+            sbui::outline(b, max(pt(1), 1.0f), lit ? 0xEB7590 : CAPEDGE, alpha, pt(5));
+            if(k[0] == '@') sbui::icon(k + 1, x + (cw - pt(14))/2, cy - pt(7), pt(14), TEXT, alpha);
+            else
+            {
+                float size = capsize(k), ty = size > pt(12) ? cy - size*0.78f : cy - size*0.62f;
+                sbui::text(k, x + (cw - sbui::textwidth(k, size))/2, ty, size, TEXT, alpha);
+            }
+            return cw;
+        }
+
+        // a button's parts left to right: an icon (or the pause bars), a label, its key cap
+        struct part { const char *icon, *label, *key; bool keyfirst; };
+
+        static float buttonwidth(const part &p)
+        {
+            float bw = pt(9)*2, gap = pt(6), n = 0;
+            if(p.icon) { bw += pt(14); n++; }
+            if(p.label) { bw += sbui::textwidth(p.label, pt(13)); n++; }
+            if(p.key) { bw += capwidth(p.key); n++; }
+            return bw + gap*max(n - 1, 0.0f);
+        }
+
+        static void drawicon(const char *icon, float x, float cy)
+        {
+            if(!strcmp(icon, "pause"))
+            {
+                sbui::fill(box(x + pt(3), cy - pt(6), pt(3), pt(12)), TEXT, 255, pt(1));
+                sbui::fill(box(x + pt(8), cy - pt(6), pt(3), pt(12)), TEXT, 255, pt(1));
+            }
+            else if(!strcmp(icon, "back2") || !strcmp(icon, "fwd2"))
+            {
+                const char *c = icon[0] == 'b' ? "chevronleft" : "chevronright";
+                sbui::icon(c, x - pt(3), cy - pt(7), pt(14), TEXT);
+                sbui::icon(c, x + pt(3), cy - pt(7), pt(14), TEXT);
+            }
+            else sbui::icon(icon, x, cy - pt(7), pt(14), TEXT);
+        }
+
+        static float button(const part &p, float x, float y, int bg, bool lit = false)
+        {
+            float bw = buttonwidth(p), cy = y + pt(16), cx = x + pt(9);
+            sbui::fill(box(x, y, bw, pt(32)), bg, 235, pt(7));
+            if(p.key && p.keyfirst) cx += cap(p.key, cx, cy, lit) + pt(6);
+            if(p.icon) { drawicon(p.icon, cx, cy); cx += pt(14) + pt(6); }
+            if(p.label) { sbui::text(p.label, cx, cy - pt(13)*0.62f, pt(13), TEXT); cx += sbui::textwidth(p.label, pt(13)) + pt(6); }
+            if(p.key && !p.keyfirst) cap(p.key, cx, cy, lit);
+            return bw;
+        }
+
+        // a key cap and a label without a button behind them
+        static float hintwidth(const char *k, const char *label) { return capwidth(k) + pt(6) + sbui::textwidth(label, pt(14)); }
+        static float hint(const char *k, const char *label, float x, float cy, int colour = DIM, bool lit = false, int alpha = 255)
+        {
+            float cw = cap(k, x, cy, lit, alpha);
+            sbui::text(label, x + cw + pt(6), cy - pt(14)*0.62f, pt(14), colour, alpha);
+            return hintwidth(k, label);
+        }
+
+        static void clock(char *buf, int t) { nformatstring(buf, MAXSTRLEN, "%d:%04.1f", t*SIMTICK/60000, (t*SIMTICK%60000)/1000.0f); }
+    }
+
     static void drawreplayview(int w, int h)
     {
-        if(!replayviewing || !replayviewhud || !replaying) return;
+        using namespace replaybar;
+        if(!replayviewing || !replayviewhud || !replaying || menushown() || sbui::openscreenname()) return;
         int ticks = replaycur().ticks, t = min(curtick, ticks);
-        string pos, state, keys[3];
-        formatstring(pos, "%d:%04.1f / %d:%04.1f", t*SIMTICK/60000, (t*SIMTICK%60000)/1000.0f, ticks*SIMTICK/60000, (ticks*SIMTICK%60000)/1000.0f);
-        if(replaydata.attempts.length() > 1) concformatstring(pos, "  (map %d of %d)", replayattempt+1, replaydata.attempts.length());
-        if(campathrecording()) copystring(state, replayviewpaused ? "\f3recording, paused" : "\f3recording");
-        else if(replayviewpaused) copystring(state, "\f2paused");
-        else if(replayviewended()) copystring(state, "\f3ended");
-        else if(replayviewfast) formatstring(state, "\f0x%d", replayfastspeed);
-        else if(replayviewslow) copystring(state, "\f0x0.5");
-        else copystring(state, "\f7playing");
-        formatstring(keys[0], "\f7P %s   \f7left/right %ds   \f7hold F x%d   \f7hold shift x0.5", replayviewpaused ? "play" : "pause", replayseekstep, replayfastspeed);
-        formatstring(keys[1], "\f7I inputs   \f7R restart   %s\f7Backspace leave", replayviewfile[0] ? "\f7V video   " : "");
-        formatstring(keys[2], "%s%s%s", freecamactive() ? "\f7click follow   " : "", campathrecording() ? "\f3C stop recording" : "\f7C record camera path",
-                     campathhave() ? (campathplaying() ? "   \f7X path off" : "   \f7X play path") : "");
-        defformatstring(line, "\f7replay %s   %s", pos, state);
-        const float scale = 0.4f;
-        int lw = 0, lh = 0;
-        text_bounds(line, lw, lh);
-        pushhudmatrix();
-        hudmatrix.scale(scale, scale, 1);
-        flushhudmatrix();
-        bool showkeys = replayviewkeys && !renderbusy();
-        int y = int(h*0.78f/scale) - lh*(showkeys ? 4 : 1);
-        draw_text(line, int(w/2.0f/scale - lw/2.0f), y, 255, 255, 255, 230);
-        if(showkeys) loopi(3)
+        string now, total, state = "";
+        clock(now, t);
+        clock(total, ticks);
+        int statecolour = DIM;
+        if(campathrecording()) { copystring(state, "recording"); statecolour = RED; }
+        else if(replayviewpaused) { copystring(state, "paused"); statecolour = 0xFACC15; }
+        else if(replayviewended()) copystring(state, "ended");
+        else if(replayviewfast) { formatstring(state, "x%d", replayfastspeed); statecolour = 0x4ADE80; }
+        else if(replayviewslow) { copystring(state, "x0.5"); statecolour = 0x4ADE80; }
+        if(replaydata.attempts.length() > 1) concformatstring(state, "%smap %d of %d", state[0] ? "   " : "", replayattempt+1, replaydata.attempts.length());
+
+        bool controls = !renderbusy();
+        defformatstring(seek, "%ds", replayseekstep);
+        defformatstring(fast, "x%d", replayfastspeed);
+        part transport[] =
         {
-            int kw = 0, kh = 0;
-            text_bounds(keys[i], kw, kh);
-            draw_text(keys[i], int(w/2.0f/scale - kw/2.0f), y + lh*(i+1), 255, 255, 255, 170);
+            { "refresh", NULL, "R", false },
+            { "back2", seek, "@chevronleft", false },
+            { "chevronleft", NULL, ",", false },
+            { replayviewpaused || replayviewended() ? "play" : "pause", NULL, "P", false },
+            { "chevronright", NULL, ".", false },
+            { "fwd2", seek, "@chevronright", true },
+        };
+        const int ntransport = sizeof(transport)/sizeof(transport[0]);
+        part more = { NULL, replayviewkeys ? "less" : "more", "H", false };
+        float gap = 0, sepw = 0, hintgap = 0, leftw = 0, rightw = 0, pad = 0, barw = 0;
+        // laid out at the full size first, then again smaller when that is too wide for the window
+        barscale = 1.3f;
+        loopk(2)
+        {
+            gap = pt(6); sepw = pt(13); hintgap = pt(10); leftw = 0;
+            loopi(ntransport) leftw += buttonwidth(transport[i]) + (i ? gap : 0);
+            leftw += sepw + hintwidth("Shift", "x0.5") + pt(8) + hintwidth("F", fast);
+            rightw = hintwidth("I", "inputs") + hintgap + hintwidth("Bksp", "leave") + pt(8) + buttonwidth(more);
+            if(replayviewfile[0]) rightw += hintwidth("V", "video") + hintgap;
+            pad = pt(14);
+            barw = max(leftw + rightw + pt(30), pt(560)) + 2*pad;
+            if(k || barw <= w*0.96f) break;
+            barscale *= w*0.96f/barw;
         }
-        pophudmatrix();
+        float barh = pad*2 - pt(4) + pt(12) + (controls ? pt(9) + pt(32) : 0);
+        float bx = floorf((w - barw)/2), by = floorf(h - sbui::pt(80) - barh);
+        sbui::fill(box(bx, by, barw, barh), BG, 215, pt(12));
+
+        // timeline
+        float ty = by + pad - pt(2), tcy = ty + pt(6);
+        float noww = sbui::textwidth(now, pt(13)), totw = sbui::textwidth(total, pt(13)), statew = state[0] ? sbui::textwidth(state, pt(12)) + pt(12) : 0;
+        sbui::text(now, bx + pad, tcy - pt(13)*0.62f, pt(13), TEXT);
+        float trackx = bx + pad + noww + pt(12), trackw = barw - 2*pad - noww - totw - statew - pt(24);
+        float f = ticks > 0 ? clamp(float(t)/ticks, 0.0f, 1.0f) : 0;
+        sbui::fill(box(trackx, tcy - pt(3), trackw, pt(6)), CAP, 255, pt(3));
+        if(f > 0) sbui::fill(box(trackx, tcy - pt(3), max(trackw*f, pt(6)), pt(6)), PINK, 255, pt(3));
+        sbui::fill(box(trackx + trackw*f - pt(6), tcy - pt(6), pt(12), pt(12)), TEXT, 255, pt(6));
+        sbui::text(total, trackx + trackw + pt(12), tcy - pt(13)*0.62f, pt(13), DIM);
+        if(state[0]) sbui::text(state, bx + barw - pad - statew + pt(12), tcy - pt(12)*0.62f, pt(12), statecolour);
+        if(!controls) return;
+
+        // transport, speed keys, then the keys used most and H
+        float x = bx + pad, y = ty + pt(12) + pt(9), cy = y + pt(16);
+        loopi(ntransport)
+        {
+            bool main = i == 3;
+            x += button(transport[i], x, y, main ? PINK : CONTROL, false) + gap;
+        }
+        x += sepw/2 - gap;
+        sbui::fill(box(x, cy - pt(11), max(pt(1), 1.0f), pt(22)), CAPEDGE);
+        x += sepw/2;
+        x += hint("Shift", "x0.5", x, cy, replayviewslow ? TEXT : DIM, replayviewslow) + pt(8);
+        hint("F", fast, x, cy, replayviewfast ? TEXT : DIM, replayviewfast);
+        float rx = bx + barw - pad - rightw;
+        rx += hint("I", "inputs", rx, cy, replayinputs ? TEXT : DIM, replayinputs != 0) + hintgap;
+        if(replayviewfile[0]) rx += hint("V", "video", rx, cy) + hintgap;
+        rx += hint("Bksp", "leave", rx, cy) + pt(8);
+        float morex = rx;
+        button(more, morex, y, replayviewkeys ? ON : CONTROL);
+
+        if(!replayviewkeys) return;
+        // the rest of the keys, above the bar's right end
+        bool freecam = freecamactive();
+        struct row { const char *key, *label; int colour; bool on; } rows[] =
+        {
+            { "S", "save state", DIM, true },
+            { "C", campathrecording() ? "stop recording" : "record camera path", campathrecording() ? RED : DIM, true },
+            { "X", campathplaying() ? "path off" : "play path", DIM, campathhave() },
+            { "Space", "free camera", freecam ? TEXT : DIM, !freecam },
+            { "Click", "follow a player", DIM, freecam },
+            { "Wheel", "camera speed", DIM, freecam },
+        };
+        const int n = sizeof(rows)/sizeof(rows[0]);
+        float pw = 0;
+        loopi(n) pw = max(pw, hintwidth(rows[i].key, rows[i].label));
+        pw += 2*pt(16);
+        float rowh = pt(26), ph = n*rowh + pt(20), px = bx + barw - pw, py = by - pt(8) - ph;
+        sbui::fill(box(px, py, pw, ph), BG, 225, pt(12));
+        loopi(n) hint(rows[i].key, rows[i].label, px + pt(16), py + pt(10) + rowh*i + rowh/2, rows[i].colour, false, rows[i].on ? 255 : 90);
     }
 
     ICOMMAND(replayfast, "i", (int *on), replayviewfast = replayviewing && *on != 0);
@@ -1944,7 +2157,7 @@ namespace game
             // a splice at tick T: the player loaded the state of T, so T+1 is the first tick after
             int loads = 0;
             loopv(a.splices) if(a.splices[i].tick == curtick-1) loads++;
-            if(loads)
+            if(loads && seekquietuntil < 0)
             {
                 if(loads > 1) conoutf("\f6splice at %.3f s: a state was loaded here (%d times)", (curtick-1)*SIMTICK/1000.0f, loads);
                 else conoutf("\f6splice at %.3f s: a state was loaded here", (curtick-1)*SIMTICK/1000.0f);

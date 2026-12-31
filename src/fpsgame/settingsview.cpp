@@ -211,7 +211,7 @@ namespace game
         ROW(G_REPLAYS, "Saving", "Unfinished replays kept", C_FIELD, "replaymaxunfinished", 0, "%.0f", "demo dnf delete", "The oldest unfinished replays beyond this many are deleted."),
         ROW(G_REPLAYS, "Saving", "Cleanup rules", C_BUTTON, "cleanup", 0, "edit rules..", "demo delete clean", "Rules that delete old replays."),
         ROW(G_REPLAYS, "Watching", "Show the time", C_TOGGLE, "replayviewhud", 0, NULL, "demo timer", "The replay's time while watching."),
-        ROW(G_REPLAYS, "Watching", "Show the replay keys under it", C_TOGGLE, "replayviewkeys", 0, NULL, "demo controls help", "The line of keys that control the replay."),
+        ROW(G_REPLAYS, "Watching", "More replay keys", C_TOGGLE, "replayviewkeys", 0, NULL, "demo controls help h", "The keys H shows above the replay bar."),
         ROW(G_REPLAYS, "Watching", "Show the keys and mouse", C_TOGGLE, "replayinputs", 0, NULL, "demo inputs", "The player's keys and mouse while watching."),
         ROW(G_REPLAYS, "Watching", "Keys and mouse size", C_STEPS, "replayinputscale", 0.05f, "%.2f", "inputs scale", "The keys and mouse display's size."),
         ROW2(G_REPLAYS, "Watching", "Keys and mouse position", C_STEPS, "replayinputx", 0.01f, "%.2f", C_STEPS, "replayinputy", 0.01f, "%.2f", "inputs move x y", "Where the keys and mouse display sits, as a fraction of the screen's width and height."),
