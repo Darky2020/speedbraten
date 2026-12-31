@@ -1285,7 +1285,7 @@ namespace game
     // the keys the replay view uses, which then don't run their binds
     bool replayviewtakes(int code)
     {
-        if((code == -4 || code == -5) && freecamactive()) return true;
+        if((code == -4 || code == -5 || code == -8 || code == -9) && freecamactive()) return true;
         if(code == -1 && (freecamactive() || freecamleftnow())) return true;
         if(code == SDLK_SPACE && spectating()) return true;
         if(!replayviewing) return false;
@@ -2504,7 +2504,8 @@ namespace game
         {
             if(e.kind == rawevent::KEYDOWN && e.keycode == SDLK_SPACE && !(e.flags&rawevent::REPEAT) && !renderbusy()) freecamenter();
             else if(e.kind == rawevent::BUTTONDOWN && e.code == SDL_BUTTON_LEFT && freecamactive()) freecamleave();
-            else if(e.kind == rawevent::WHEEL && e.dy && freecamactive()) freecamspeedstep(e.dy > 0 ? 1 : -1);
+            // macOS turns the wheel sideways while Shift is held
+            else if(e.kind == rawevent::WHEEL && (e.dy || e.dx) && freecamactive()) freecamspeedstep((e.dy ? e.dy : -e.dx) > 0 ? 1 : -1);
         }
         if(!simticking || replaying || recordingoff || recording.attempts.empty() || !connected) return;
         rawevent &r = recording.last().raw.add(e);
@@ -2967,6 +2968,7 @@ namespace game
             formatstring(buf, "resetting in %.1f s", max(speedrunresetidle - (curtick - resetarmtick)*SIMTICK, 0)/1000.0f);
         else if(spawncountdown(buf)) {}
         else if(splicetextuntil && totalmillis - splicetextuntil < 0) copystring(buf, "splice");
+        else if(freecamspeedshown() >= 0) formatstring(buf, "floatspeed %d", freecamspeedshown());
         else if(racestartpicking()) copystring(buf, "left click a playerstart");
         drawreplayview(w, h);
         drawlegacydemo(w, h);

@@ -296,11 +296,15 @@ namespace game
 
     // scroll wheel while flying: dir 1 faster, -1 slower; the player's floatspeed, which vanilla's
     // spectating and editing fly at, not the one a replay plays with
+    static int speedstepat = -1;
     void freecamspeedstep(int dir)
     {
         int speed = ownsetting("floatspeed");
         setownsetting("floatspeed", max(dir > 0 ? speed*5/4 + 1 : speed*4/5, 10));
+        speedstepat = totalmillis;
     }
+    // the speed for a moment after the wheel changed it, else -1
+    int freecamspeedshown() { return camon && speedstepat >= 0 && totalmillis - speedstepat < 1500 ? ownsetting("floatspeed") : -1; }
 
     // on: from the view shown now; off: back to following the player, in first or third person
     void freecamenter() { camplaying = false; if(!camon && freecamallowed()) freecamstart(); }

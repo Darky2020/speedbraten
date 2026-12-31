@@ -385,6 +385,7 @@ namespace game
     extern int ownsetting(const char *name);
     extern void setownsetting(const char *name, int val);
     extern void freecamspeedstep(int dir);
+    extern int freecamspeedshown();
     extern void freecamenter();
     extern void freecamleave();
     extern bool freecamleftnow();
