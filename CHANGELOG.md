@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.7
+
+- Replay viewer: a new player bar; H shows the less used keys.
+- Replay viewer: , and . step one tick; S saves the replay's state for its map.
+- Replay viewer: seeking back is quiet and stops at the earliest point.
+- Video render: the first frame no longer shows the menu.
+- Video render: a progress card, and no chat or hub news in the video.
+- Free camera: the wheel shows the floatspeed; Shift+wheel works on macOS.
+- Maps: the refresh button reloads the boards.
+- Lists no longer flicker a scrollbar.
+
 ## v0.4.6
 
 - Settings profiles: swap settings and binds; default stays shared with other clients.
