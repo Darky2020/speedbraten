@@ -217,7 +217,8 @@ namespace game
             specstarted = false;
         }
         else if(specstarted) { inputreplayextend(run, false, false); return; }
-        if(run.empty()) return;
+        // a view from a snapshot shows the player even before any input of theirs
+        if(run.attempts.empty() || (run.empty() && run.attempts[0]->snapshot.empty())) return;
         if(specchained && inputreplaycontinue(run)) {}
         else playinputrun(run, specfile);
         inputreplayextend(run, false, false);
