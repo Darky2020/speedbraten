@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.8
+
+- Maps: refresh now updates the map cards too.
+- Spectating a player who hasn't moved since a state load works.
+- Video render: open menus close when it starts.
+- Video render: "follow the path" off is respected.
+- Site: legacy progress bars and a legacy beaten filter.
+
 ## v0.4.7
 
 - Replay viewer: a new player bar; H shows the less used keys.
