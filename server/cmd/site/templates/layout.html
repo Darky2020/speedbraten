@@ -158,6 +158,11 @@ button:hover { border-color: var(--accent); }
 .filters input[type=search] { font: inherit; padding: 5px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--card); color: var(--fg); min-width: 220px; }
 .filters .grow { flex: 1; }
 .card.legacy { margin-bottom: 16px; }
+.legacybars { margin-bottom: 16px; } .legacybars .body { display: grid; gap: 10px; }
+.lbar { display: grid; grid-template-columns: 150px 1fr 70px; align-items: center; gap: 12px; }
+.lbar .track { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.lbar .track i { display: block; height: 100%; border-radius: 4px; }
+.lbar .lcount { text-align: right; font-variant-numeric: tabular-nums; }
 .pill.lagrun { background: var(--orange-bg); color: var(--orange-fg); cursor: help; }
 .filters:has(.row) { flex-direction: column; }
 .filters .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -249,8 +254,9 @@ document.querySelectorAll("table.sortable").forEach(function (table) {
 
 {{define "filters"}}<form class="filters" method="get" action="{{.Path}}">
 <input type="search" name="q" value="{{.F.Q}}" placeholder="search map or player">
+{{if .F.Legacies}}<select name="legacy">{{range .F.Legacies}}<option value="{{.Value}}"{{if eq .Value $.F.Legacy}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
 {{if .F.Modes}}<select name="mode">{{range .F.Modes}}<option value="{{.Value}}"{{if eq .Value $.F.Mode}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
-<button>apply</button>{{if or .F.Q .F.Mode}} <a class="small" href="{{.Path}}">clear</a>{{end}}</form>{{end}}
+<button>apply</button>{{if or .F.Q .F.Mode .F.Legacy}} <a class="small" href="{{.Path}}">clear</a>{{end}}</form>{{end}}
 
 {{define "pname"}}{{.Name}}{{if not .Registered}}<span class="unreg" title="not a registered name: anyone can play under it">?</span>{{end}}{{end}}
 

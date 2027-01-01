@@ -345,8 +345,9 @@ func (s *site) races(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	f := newFilter(r, boardSorts, nil)
-	data := map[string]any{"Title": "Races", "Tab": "races", "Boards": filterBoards(s.withRaceMaps(s.withLegacy(boards, "race")), f), "F": f, "Path": "/races"}
+	f := newFilter(r, boardSorts, nil).withLegacy(r)
+	legacy, _ := s.store.LegacyRecords()
+	data := map[string]any{"Title": "Races", "Tab": "races", "Boards": filterBoards(s.withRaceMaps(s.withLegacy(boards, "race")), f, legacyTimes(legacy)), "F": f, "Path": "/races"}
 	s.addCategory(data, boards, "race")
 	render(w, racesPage, "races.html", data)
 }
@@ -411,16 +412,31 @@ func (s *site) flagruns(w http.ResponseWriter, r *http.Request) {
 	for _, m := range modes {
 		cols = append(cols, board.Key{Kind: "flagrun", Mode: m})
 	}
-	f := newFilter(r, flagrunSorts, nil)
+	modeOpts := []option{{"", "any mode"}}
+	for _, m := range modes {
+		modeOpts = append(modeOpts, option{modeOf(board.Key{Kind: "flagrun", Mode: m}), board.ModeName(m)})
+	}
+	f := newFilter(r, flagrunSorts, modeOpts).withLegacy(r)
+	legacyRecords, _ := s.store.LegacyRecords()
+	legacy := legacyTimes(legacyRecords)
 	var shown []flagrunRow
 	for _, row := range rows {
 		var names []string
+		inMode := false
 		for _, c := range row.Cells {
 			if c.Entry != nil {
 				names = append(names, c.Entry.Name)
 			}
+			if f.Mode != "" && modeOf(c.Key) != f.Mode {
+				continue
+			}
+			if f.Legacy != "" {
+				inMode = inMode || legacyState(c.Key, c.Entry, legacy) == f.Legacy
+			} else {
+				inMode = inMode || f.Mode == "" || c.Entry != nil
+			}
 		}
-		if f.matches(row.Key, names...) {
+		if f.matches(row.Key, names...) && inMode {
 			shown = append(shown, row)
 		}
 	}
@@ -472,8 +488,9 @@ func (s *site) singleplayer(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	f := newFilter(r, boardSorts, nil)
-	data := map[string]any{"Title": "Singleplayer", "Tab": "sp", "Campaigns": filterBoards(s.withLegacy(boards, "campaign"), f), "F": f, "Path": "/singleplayer"}
+	f := newFilter(r, boardSorts, nil).withLegacy(r)
+	legacy, _ := s.store.LegacyRecords()
+	data := map[string]any{"Title": "Singleplayer", "Tab": "sp", "Campaigns": filterBoards(s.withLegacy(boards, "campaign"), f, legacyTimes(legacy)), "F": f, "Path": "/singleplayer"}
 	s.addCategory(data, boards, "campaign")
 	render(w, spPage, "singleplayer.html", data)
 }
@@ -744,6 +761,9 @@ const (
 // addCategory adds a category page's newest records, top record holders and oldest standing records, all of the
 // boards of one kind.
 func (s *site) addCategory(data map[string]any, boards []*board.Board, kind string) {
+	if legacy, err := s.store.LegacyRecords(); err == nil {
+		data["LegacyBars"] = legacyBars(boards, legacy, kind, data["Path"].(string))
+	}
 	all, _ := s.store.LatestRecords(100000)
 	var recent []board.Record
 	for _, r := range all {

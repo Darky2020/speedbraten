@@ -24,7 +24,11 @@
 {{else}}<tr><td colspan="4" class="dim">No records yet.</td></tr>{{end}}
 </table></div></div>{{end}}
 
-{{define "category"}}{{if .ModeHolders}}<div class="cols3">{{range .ModeHolders}}<div class="card modecard {{(badge .Key).Class}}-edge"><header><h2>{{template "badge" .Key}} Top {{modeName .Key}} runners</h2></header><table>
+{{define "legacybars"}}{{with .}}<div class="card legacybars"><header><h2>Legacy records beaten</h2></header><div class="body">
+{{range .}}<div class="lbar" title="{{.Beaten}} of {{.Total}} legacy records beaten"><span class="lname">{{template "badge" .Key}}{{if eq .Key.Kind "flagrun"}} {{modeName .Key}}{{end}}</span><span class="track" role="meter" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Beaten}}" aria-label="legacy records beaten"><i class="{{(badge .Key).Class}}" style="width: {{.Percent}}%"></i></span><a class="lcount" href="{{.Link}}">{{.Beaten}} / {{.Total}}</a></div>
+{{end}}</div></div>{{end}}{{end}}
+
+{{define "category"}}{{template "legacybars" .LegacyBars}}{{if .ModeHolders}}<div class="cols3">{{range .ModeHolders}}<div class="card modecard {{(badge .Key).Class}}-edge"><header><h2>{{template "badge" .Key}} Top {{modeName .Key}} runners</h2></header><table>
 <tr><th>#</th><th>player</th><th class="num">records</th></tr>
 {{range $i, $h := .Holders}}<tr><td class="{{if eq $i 0}}rank1{{end}}">{{inc $i}}</td><td><a href="{{playerURL $h.Install}}">{{template "pname" $h}}</a></td><td class="num">{{$h.Records}}</td></tr>
 {{else}}<tr><td colspan="3" class="dim">Nobody yet.</td></tr>{{end}}

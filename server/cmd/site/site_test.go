@@ -108,7 +108,7 @@ func TestPublicPages(t *testing.T) {
 			t.Fatalf("flagruns page lacks %q", want)
 		}
 	}
-	if strings.Index(body, "Recent records") > strings.Index(body, `<h2 class="section">Maps`) {
+	if strings.Index(body, "Recent records") > strings.Index(body, `<h2 class="section" id="maps">Maps`) {
 		t.Fatal("the category lists aren't above the maps")
 	}
 	if _, body = get(t, s, "/races"); !strings.Contains(body, "Top record holders") {
