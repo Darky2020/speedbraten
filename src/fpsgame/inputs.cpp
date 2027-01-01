@@ -1396,9 +1396,10 @@ namespace game
         }
         renderfps = clamp(fps > 0 ? fps : replayrenderfps, 1, 1000);
         if(!movierender(movie, renderfps, w, h, true)) { conoutf(CON_ERROR, "could not render %s", movie); return; }
+        cleargui();
         conagelines();
         viewinputrun(run, file);
-        if(replayrendercampath && campathhave()) campathplay(true);
+        campathplay(replayrendercampath && campathhave());
         renderstate = RENDER_VIDEOWAIT;
         renderviewinputs = replayinputs;
         renderviewhud = replayviewhud;
