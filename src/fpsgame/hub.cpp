@@ -2048,6 +2048,7 @@ namespace game
                         b.legacyms = int(r.var());
                     }
                     if(!r.ok) break;
+                    boardsums.setsize(0);
                     boardsums.move(sums);
                     haveboardsums = true;
                     if(identexists("sb_scanmaps")) execute("sb_scanmaps");
